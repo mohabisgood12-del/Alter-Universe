@@ -96,6 +96,14 @@ data class NpcDialogue(
     val line: String
 )
 
+data class CityJobState(
+    val id: String,
+    val title: String,
+    val destinationName: String,
+    val destination: Vec3,
+    val reward: Int
+)
+
 data class AlterUiState(
     val currentScreen: AppDestination = AppDestination.MAIN_MENU,
     val isSignedIn: Boolean = false,
@@ -126,6 +134,9 @@ data class AlterUiState(
     val vehicles: List<TrafficVehicle> = CityTrafficSystem.initialVehicles(),
     val citizens: List<WorldCitizen> = CityTrafficSystem.initialCitizens(),
     val drivenVehicleId: String? = null,
+    val cashBalance: Int = 2500,
+    val activeCityJob: CityJobState? = null,
+    val completedCityJobs: Set<String> = emptySet(),
     val activeNpcDialogue: NpcDialogue? = null,
     val activeCards: List<RealityCard> = emptyList(),
     val unlockedCardIds: Set<String> = RealityCardCatalog.starterUnlockedIds,
@@ -765,6 +776,17 @@ class AlterViewModel @JvmOverloads constructor(
                         timeOfDayHours = nextTimeOfDay
                     )
 
+                    val activeJob = _uiState.value.activeCityJob
+                    if (activeJob != null && (pPos - activeJob.destination).length() < 12f) {
+                        val newBalance = _uiState.value.cashBalance + activeJob.reward
+                        _uiState.value = _uiState.value.copy(
+                            activeCityJob = null,
+                            cashBalance = newBalance,
+                            completedCityJobs = _uiState.value.completedCityJobs + activeJob.id,
+                            hudBannerMessage = "JOB COMPLETE: ${activeJob.title}. +${activeJob.reward} • Balance: $newBalance"
+                        )
+                    }
+
                     val now = System.currentTimeMillis()
                     if (!isDriving && st.currentScreen == AppDestination.PLAY_WORLD && now - lastPortalTravelMs > 4500L) {
                         val hitPortal = PhysicsEngine.detectPortalContact(pPos, cappedBodies)
@@ -974,6 +996,24 @@ class AlterViewModel @JvmOverloads constructor(
             vehicles = nextVehicles,
             player = st.player.copy(position = car.position + Vec3(0f, 1.35f, 0f), yawDegrees = car.yawDegrees),
             hudBannerMessage = "Driving ${car.kind.displayName}. Steer and throttle with the movement pad."
+        )
+    }
+
+    fun startCityDeliveryJob() {
+        val st = _uiState.value
+        if (st.activeCityJob != null) {
+            _uiState.value = st.copy(hudBannerMessage = "Finish your current job before accepting another.")
+            return
+        }
+        val jobs = listOf(
+            CityJobState("harbor_delivery", "Harbor Delivery", "Harbor Terminal", Vec3(126f, 1f, -54f), 350),
+            CityJobState("stadium_supply", "Stadium Supply Run", "Aether Stadium", Vec3(-126f, 1f, 54f), 450),
+            CityJobState("university_express", "University Express", "University Heights", Vec3(90f, 1f, 90f), 300)
+        )
+        val next = jobs.firstOrNull { it.id !in st.completedCityJobs } ?: jobs.first()
+        _uiState.value = st.copy(
+            activeCityJob = next,
+            hudBannerMessage = "JOB STARTED: ${next.title}. Reach ${next.destinationName} to collect ${next.reward}."
         )
     }
 
