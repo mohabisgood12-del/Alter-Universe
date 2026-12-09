@@ -437,7 +437,14 @@ class AlterViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             wsClient.worldMutations.collect { mutation ->
                 when (mutation.kind) {
-                    "card_activate" -> applyRemoteRealityCard(mutation.cardId, mutation.actorName)
+                    "card_activate" -> {
+                        applyRemoteRealityCard(mutation.cardId, mutation.actorName)
+                        val remaining = (mutation.expiresAtMs - System.currentTimeMillis()).coerceAtLeast(0L)
+                        if (remaining > 0L) viewModelScope.launch {
+                            delay(remaining)
+                            removeRemoteRealityCard(mutation.cardId, mutation.actorName)
+                        }
+                    }
                     "card_deactivate" -> removeRemoteRealityCard(mutation.cardId, mutation.actorName)
                 }
             }
