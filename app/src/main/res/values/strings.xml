@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Alter</string>
+    <string name="tagline">Persistent Community Physics Universe</string>
+    <string name="enter_prime_world">Enter Prime World</string>
+    <string name="world_select">Worlds &amp; Planets</string>
+    <string name="what_if_lab">What-If Lab</string>
+    <string name="reality_cards">Reality Cards</string>
+    <string name="building_editor">World Builder</string>
+    <string name="notes_discoveries">Notes &amp; Discoveries</string>
+    <string name="social_discovery">Community &amp; Friends</string>
+    <string name="creator_studio">BYO AI Studio</string>
+    <string name="subscriptions">Plans &amp; Entitlements</string>
+    <string name="moderation_hub">Moderation &amp; Safety</string>
+    <string name="settings">Settings &amp; Privacy</string>
+    <string name="player_profile">Architect Profile</string>
+</resources>

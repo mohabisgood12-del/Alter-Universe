@@ -1,0 +1,534 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isSeedOrExistingWorld(worldId) {
+      return worldId in ['prime_alpha', 'planet_solaris', 'planet_lumina'] ||
+             exists(/databases/$(database)/documents/worlds/$(worldId));
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidUserPrivateProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.username is string && data.username.size() >= 2 && data.username.size() <= 40 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             (!('ageTier' in data) || data.ageTier in ['teen', 'adult']) &&
+             (!('privacyMode' in data) || data.privacyMode in ['public', 'friends', 'private']) &&
+             (!('activeWorldId' in data) || (data.activeWorldId is string && data.activeWorldId.size() <= 128)) &&
+             (!('cameraMode' in data) || (data.cameraMode is string && data.cameraMode.size() <= 40)) &&
+             (!('visualTheme' in data) || (data.visualTheme is string && data.visualTheme.size() <= 40)) &&
+             (!('graphicsQuality' in data) || (data.graphicsQuality is string && data.graphicsQuality.size() <= 40)) &&
+             (!('timeOfDayHours' in data) || (data.timeOfDayHours is number && data.timeOfDayHours >= 0 && data.timeOfDayHours <= 24)) &&
+             (!('soundEnabled' in data) || data.soundEnabled is bool) &&
+             (!('hapticsEnabled' in data) || data.hapticsEnabled is bool) &&
+             (!('autoDayNight' in data) || data.autoDayNight is bool) &&
+             (!('onboardingDone' in data) || data.onboardingDone is bool) &&
+             (!('favoriteCardIds' in data) || (data.favoriteCardIds is list && data.favoriteCardIds.size() <= 200 && (data.favoriteCardIds.size() == 0 || data.favoriteCardIds[0] is string))) &&
+             (!('unlockedCardIds' in data) || (data.unlockedCardIds is list && data.unlockedCardIds.size() <= 800 && (data.unlockedCardIds.size() == 0 || data.unlockedCardIds[0] is string))) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPublicProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.username is string && data.username.size() >= 2 && data.username.size() <= 40 &&
+             (!('roleLabel' in data) || (data.roleLabel is string && data.roleLabel.size() <= 48)) &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 240)) &&
+             (!('worldsCreated' in data) || (data.worldsCreated is int && data.worldsCreated >= 0 && data.worldsCreated <= 1000)) &&
+             (!('cardsDiscovered' in data) || (data.cardsDiscovered is int && data.cardsDiscovered >= 0 && data.cardsDiscovered <= 800)) &&
+             data.discoverable is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserWorldSave(data, worldId) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.worldId is string && data.worldId == worldId &&
+             data.worldMetaJson is string && data.worldMetaJson.size() >= 2 && data.worldMetaJson.size() <= 16000 &&
+             data.bodiesJson is string && data.bodiesJson.size() >= 2 && data.bodiesJson.size() <= 400000 &&
+             (!('terrainDeltasJson' in data) || (data.terrainDeltasJson is string && data.terrainDeltasJson.size() <= 100000)) &&
+             (!('activeCardIds' in data) || (data.activeCardIds is list && data.activeCardIds.size() <= 12 && (data.activeCardIds.size() == 0 || data.activeCardIds[0] is string))) &&
+             data.playerPoseJson is string && data.playerPoseJson.size() >= 2 && data.playerPoseJson.size() <= 4000 &&
+             (!('discoveriesJson' in data) || (data.discoveriesJson is string && data.discoveriesJson.size() <= 50000)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserSnapshot(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.worldId is string && isValidId(data.worldId) &&
+             data.label is string && data.label.size() >= 1 && data.label.size() <= 80 &&
+             data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 450000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserWhatIf(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             (!('hypothesis' in data) || (data.hypothesis is string && data.hypothesis.size() <= 300)) &&
+             data.sourceWorldId is string && isValidId(data.sourceWorldId) &&
+             (!('sourceRegionId' in data) || (data.sourceRegionId is string && data.sourceRegionId.size() <= 128)) &&
+             (!('branchName' in data) || (data.branchName is string && data.branchName.size() <= 80)) &&
+             data.visibility in ['private', 'public'] &&
+             data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 450000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorldDirectory(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 64 &&
+             data.primeWorld is bool &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 40 &&
+             data.visibility in ['public', 'private'] &&
+             data.seed is int &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+             data.baseGravityY is number && data.baseGravityY >= -30 && data.baseGravityY <= 30 &&
+             (!('portalLinkedWorldId' in data) || (data.portalLinkedWorldId is string && data.portalLinkedWorldId.size() <= 128)) &&
+             (!('starterTemplate' in data) || data.starterTemplate is bool) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPeerPresence(data, worldId, peerId) {
+      return data.userId is string && data.userId == peerId &&
+             data.worldId is string && data.worldId == worldId &&
+             data.username is string && data.username.size() >= 1 && data.username.size() <= 40 &&
+             data.posX is number && data.posX >= -1000 && data.posX <= 1000 &&
+             data.posY is number && data.posY >= -200 && data.posY <= 500 &&
+             data.posZ is number && data.posZ >= -1000 && data.posZ <= 1000 &&
+             data.yawDegrees is number && data.yawDegrees >= -720 && data.yawDegrees <= 720 &&
+             (!('activeCardBadge' in data) || (data.activeCardBadge is string && data.activeCardBadge.size() <= 64)) &&
+             data.online is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorldNote(data, worldId) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.worldId is string && data.worldId == worldId &&
+             data.targetType is string && data.targetType.size() >= 1 && data.targetType.size() <= 32 &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 40 &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 80 &&
+             data.body is string && data.body.size() >= 5 && data.body.size() <= 500 &&
+             data.posX is number && data.posX >= -1000 && data.posX <= 1000 &&
+             data.posY is number && data.posY >= -200 && data.posY <= 500 &&
+             data.posZ is number && data.posZ >= -1000 && data.posZ <= 1000 &&
+             data.challenge is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorldChat(data, worldId) {
+      return data.senderId is string && data.senderId == request.auth.uid &&
+             data.worldId is string && data.worldId == worldId &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 280 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidProposal(data, worldId) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.worldId is string && data.worldId == worldId &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+             data.proposalType in ['region_expansion', 'card_submission', 'what_if_merge'] &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 40 &&
+             data.regionName is string && data.regionName.size() >= 1 && data.regionName.size() <= 80 &&
+             data.description is string && data.description.size() >= 3 && data.description.size() <= 600 &&
+             data.votesUp is int && data.votesUp >= 0 && data.votesUp <= 1000000 &&
+             data.votesDown is int && data.votesDown >= 0 && data.votesDown <= 1000000 &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBillingSubmission(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.productId in ['alter_creator_monthly', 'alter_architect_monthly', 'alter_infinity_monthly'] &&
+             data.purchaseToken is string && data.purchaseToken.size() >= 8 && data.purchaseToken.size() <= 1024 &&
+             data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 128 &&
+             data.purchaseState is int && data.purchaseState >= 0 && data.purchaseState <= 4 &&
+             data.status == 'pending_verification' &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidModerationReport(data) {
+      return data.reporterId is string && data.reporterId == request.auth.uid &&
+             data.targetType is string && data.targetType.size() >= 1 && data.targetType.size() <= 40 &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 120 &&
+             (!('details' in data) || (data.details is string && data.details.size() <= 500)) &&
+             data.status == 'open' &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    // 1. Owner-Isolated Private Profile & Settings
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) && isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'username', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'username', 'email', 'ageTier', 'privacyMode',
+                         'activeWorldId', 'cameraMode', 'visualTheme', 'graphicsQuality',
+                         'timeOfDayHours', 'soundEnabled', 'hapticsEnabled', 'autoDayNight',
+                         'onboardingDone', 'favoriteCardIds', 'unlockedCardIds',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserPrivateProfile(incoming());
+
+      allow update: if isOwner(userId) && isValidId(userId) &&
+                       isValidUserPrivateProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'username', 'email', 'ageTier', 'privacyMode',
+                         'activeWorldId', 'cameraMode', 'visualTheme', 'graphicsQuality',
+                         'timeOfDayHours', 'soundEnabled', 'hapticsEnabled', 'autoDayNight',
+                         'onboardingDone', 'favoriteCardIds', 'unlockedCardIds', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // 1a. Per-world cloud save
+      match /worldSaves/{worldId} {
+        allow get: if isOwner(userId) && isValidId(worldId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(worldId) &&
+                         incoming().keys().hasAll(['userId', 'worldId', 'worldMetaJson', 'bodiesJson', 'playerPoseJson', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'worldId', 'worldMetaJson', 'bodiesJson', 'terrainDeltasJson',
+                           'activeCardIds', 'playerPoseJson', 'discoveriesJson', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidUserWorldSave(incoming(), worldId);
+
+        allow update: if isOwner(userId) && isValidId(worldId) &&
+                         isValidUserWorldSave(incoming(), worldId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().worldId == existing().worldId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'worldMetaJson', 'bodiesJson', 'terrainDeltasJson',
+                           'activeCardIds', 'playerPoseJson', 'discoveriesJson', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(worldId);
+      }
+
+      // 1b. World rollback snapshots
+      match /snapshots/{snapId} {
+        allow get: if isOwner(userId) && isValidId(snapId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(snapId) &&
+                         incoming().keys().hasAll(['userId', 'worldId', 'label', 'payloadJson', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'worldId', 'label', 'payloadJson', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidUserSnapshot(incoming());
+
+        allow update: if isOwner(userId) && isValidId(snapId) &&
+                         isValidUserSnapshot(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().worldId == existing().worldId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['label', 'payloadJson', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(snapId);
+      }
+
+      // 1c. Isolated What-If experiment branches
+      match /experiments/{expId} {
+        allow get: if isOwner(userId) && isValidId(expId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(expId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'sourceWorldId', 'visibility', 'payloadJson', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'hypothesis', 'sourceWorldId', 'sourceRegionId',
+                           'branchName', 'visibility', 'payloadJson', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidUserWhatIf(incoming());
+
+        allow update: if isOwner(userId) && isValidId(expId) &&
+                         isValidUserWhatIf(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().sourceWorldId == existing().sourceWorldId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'hypothesis', 'branchName', 'visibility', 'payloadJson', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(expId);
+      }
+    }
+
+    // 2. Non-PII Public Architect Directory
+    match /publicProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) &&
+                    (request.auth.uid == userId || existing().discoverable == true);
+      allow list: if isSignedIn() &&
+                     (existing().discoverable == true || existing().userId == request.auth.uid);
+
+      allow create: if isOwner(userId) && isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'username', 'discoverable', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'username', 'roleLabel', 'bio', 'worldsCreated',
+                         'cardsDiscovered', 'discoverable', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPublicProfile(incoming());
+
+      allow update: if isOwner(userId) && isValidId(userId) &&
+                       isValidPublicProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'username', 'roleLabel', 'bio', 'worldsCreated',
+                         'cardsDiscovered', 'discoverable', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // 3. Shared World Directory + Multiplayer Subcollections
+    match /worlds/{worldId} {
+      allow get: if isSignedIn() && isValidId(worldId) &&
+                    (existing().visibility == 'public' || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() &&
+                     (existing().visibility == 'public' || existing().ownerId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(worldId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().primeWorld == false &&
+                       incoming().keys().hasAll(['ownerId', 'name', 'primeWorld', 'ownerName', 'visibility', 'seed', 'baseGravityY', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'ownerId', 'name', 'primeWorld', 'ownerName', 'visibility', 'seed',
+                         'description', 'baseGravityY', 'portalLinkedWorldId', 'starterTemplate',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidWorldDirectory(incoming());
+
+      allow update: if isSignedIn() && isValidId(worldId) &&
+                       existing().ownerId == request.auth.uid &&
+                       isValidWorldDirectory(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().primeWorld == existing().primeWorld &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'ownerName', 'visibility', 'description',
+                         'baseGravityY', 'portalLinkedWorldId', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(worldId) &&
+                       existing().ownerId == request.auth.uid &&
+                       existing().primeWorld == false;
+
+      // 3a. Live Multiplayer Peers inside a World
+      match /peers/{peerId} {
+        allow get: if isSignedIn() && isValidId(worldId) && isValidId(peerId);
+        allow list: if isSignedIn() && existing().worldId == worldId;
+
+        allow create: if isSignedIn() && isValidId(worldId) && isValidId(peerId) &&
+                         request.auth.uid == peerId &&
+                         incoming().keys().hasAll(['userId', 'worldId', 'username', 'posX', 'posY', 'posZ', 'yawDegrees', 'online', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'worldId', 'username', 'posX', 'posY', 'posZ',
+                           'yawDegrees', 'activeCardBadge', 'online', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPeerPresence(incoming(), worldId, peerId) &&
+                         isSeedOrExistingWorld(worldId);
+
+        allow update: if isSignedIn() && isValidId(worldId) && isValidId(peerId) &&
+                         request.auth.uid == peerId &&
+                         isValidPeerPresence(incoming(), worldId, peerId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().worldId == existing().worldId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'username', 'posX', 'posY', 'posZ', 'yawDegrees',
+                           'activeCardBadge', 'online', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(worldId) && isValidId(peerId) && request.auth.uid == peerId;
+      }
+
+      // 3b. World Notes & Challenges
+      match /notes/{noteId} {
+        allow get: if isSignedIn() && isValidId(worldId) && isValidId(noteId);
+        allow list: if isSignedIn() && existing().worldId == worldId;
+
+        allow create: if isSignedIn() && isValidId(worldId) && isValidId(noteId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().keys().hasAll(['authorId', 'worldId', 'targetType', 'targetId', 'authorName', 'title', 'body', 'posX', 'posY', 'posZ', 'challenge', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'authorId', 'worldId', 'targetType', 'targetId', 'authorName',
+                           'title', 'body', 'posX', 'posY', 'posZ', 'challenge', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidWorldNote(incoming(), worldId) &&
+                         isSeedOrExistingWorld(worldId);
+
+        allow update: if isSignedIn() && isValidId(worldId) && isValidId(noteId) &&
+                         existing().authorId == request.auth.uid &&
+                         isValidWorldNote(incoming(), worldId) &&
+                         incoming().authorId == existing().authorId &&
+                         incoming().worldId == existing().worldId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'body', 'challenge', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(worldId) && isValidId(noteId) && existing().authorId == request.auth.uid;
+      }
+
+      // 3c. World Session Chat
+      match /chat/{msgId} {
+        allow get: if isSignedIn() && isValidId(worldId) && isValidId(msgId);
+        allow list: if isSignedIn() && existing().worldId == worldId;
+
+        allow create: if isSignedIn() && isValidId(worldId) && isValidId(msgId) &&
+                         incoming().keys().hasAll(['senderId', 'worldId', 'senderName', 'message', 'createdAt']) &&
+                         incoming().keys().hasOnly(['senderId', 'worldId', 'senderName', 'message', 'createdAt']) &&
+                         isValidWorldChat(incoming(), worldId) &&
+                         isSeedOrExistingWorld(worldId);
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(worldId) && isValidId(msgId) && existing().senderId == request.auth.uid;
+      }
+
+      // 3d. Community Proposals + Atomic Per-User Votes
+      match /proposals/{proposalId} {
+        allow get: if isSignedIn() && isValidId(worldId) && isValidId(proposalId);
+        allow list: if isSignedIn() && existing().worldId == worldId;
+
+        allow create: if isSignedIn() && isValidId(worldId) && isValidId(proposalId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().status == 'pending' &&
+                         incoming().votesUp == 1 &&
+                         incoming().votesDown == 0 &&
+                         incoming().keys().hasAll(['authorId', 'worldId', 'title', 'proposalType', 'authorName', 'regionName', 'description', 'votesUp', 'votesDown', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'authorId', 'worldId', 'title', 'proposalType', 'authorName',
+                           'regionName', 'description', 'votesUp', 'votesDown', 'status',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidProposal(incoming(), worldId) &&
+                         isSeedOrExistingWorld(worldId);
+
+        allow update: if isSignedIn() && isValidId(worldId) && isValidId(proposalId) &&
+                         isValidProposal(incoming(), worldId) &&
+                         existing().status == 'pending' &&
+                         incoming().authorId == existing().authorId &&
+                         incoming().worldId == existing().worldId &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Action: Author edits pending text
+                           (existing().authorId == request.auth.uid &&
+                            incoming().status == existing().status &&
+                            incoming().votesUp == existing().votesUp &&
+                            incoming().votesDown == existing().votesDown &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'regionName', 'updatedAt'])) ||
+                           // Action: Community member casts a single atomic vote paired with /votes/{uid}
+                           (incoming().status == existing().status &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['votesUp', 'votesDown', 'updatedAt']) &&
+                            ((incoming().votesUp == existing().votesUp + 1 && incoming().votesDown == existing().votesDown) ||
+                             (incoming().votesDown == existing().votesDown + 1 && incoming().votesUp == existing().votesUp)) &&
+                            !exists(/databases/$(database)/documents/worlds/$(worldId)/proposals/$(proposalId)/votes/$(request.auth.uid)) &&
+                            existsAfter(/databases/$(database)/documents/worlds/$(worldId)/proposals/$(proposalId)/votes/$(request.auth.uid)))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(worldId) && isValidId(proposalId) &&
+                         existing().authorId == request.auth.uid &&
+                         existing().status == 'pending';
+
+        match /votes/{voterId} {
+          allow get: if isSignedIn() && isValidId(worldId) && isValidId(proposalId) && isValidId(voterId) && request.auth.uid == voterId;
+          allow list: if false;
+
+          allow create: if isSignedIn() && isValidId(worldId) && isValidId(proposalId) && isValidId(voterId) &&
+                           request.auth.uid == voterId &&
+                           incoming().voterId == request.auth.uid &&
+                           incoming().upvote is bool &&
+                           isValidTimestamp(incoming().createdAt) &&
+                           incoming().keys().hasAll(['voterId', 'upvote', 'createdAt']) &&
+                           incoming().keys().hasOnly(['voterId', 'upvote', 'createdAt']) &&
+                           exists(/databases/$(database)/documents/worlds/$(worldId)/proposals/$(proposalId)) &&
+                           getAfter(/databases/$(database)/documents/worlds/$(worldId)/proposals/$(proposalId)).data.updatedAt <= request.time;
+
+          allow update, delete: if false;
+        }
+      }
+    }
+
+    // 4. Server-Verified Play Billing Entitlements (Client Read-Only)
+    match /entitlements/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    // 5. Client Play Billing Purchase Token Submissions (Create-Only)
+    match /billingVerifications/{verificationId} {
+      allow get: if isSignedIn() && isValidId(verificationId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+
+      allow create: if isSignedIn() && isValidId(verificationId) &&
+                       incoming().keys().hasAll(['userId', 'productId', 'purchaseToken', 'orderId', 'purchaseState', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'productId', 'purchaseToken', 'orderId', 'purchaseState', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidBillingSubmission(incoming());
+
+      allow update, delete: if false;
+    }
+
+    // 6. Moderation Reports (Create-Only + Owner View)
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && existing().reporterId == request.auth.uid;
+      allow list: if isSignedIn() && existing().reporterId == request.auth.uid;
+
+      allow create: if isSignedIn() && isValidId(reportId) &&
+                       incoming().keys().hasAll(['reporterId', 'targetType', 'targetId', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['reporterId', 'targetType', 'targetId', 'reason', 'details', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidModerationReport(incoming());
+
+      allow update, delete: if false;
+    }
+  }
+}

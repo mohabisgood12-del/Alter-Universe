@@ -1,0 +1,388 @@
+package com.example.alter.engine.world
+
+import com.example.alter.engine.physics.BodyShape
+import com.example.alter.engine.physics.MaterialKind
+import com.example.alter.engine.physics.PhysicsBody
+import com.example.alter.engine.physics.PhysicsEnvironment
+import com.example.alter.engine.physics.Vec3
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+enum class SignalPhase {
+    NS_GREEN, NS_YELLOW, EW_GREEN, EW_YELLOW
+}
+
+data class TrafficLightNode(
+    val id: String,
+    val x: Float,
+    val z: Float,
+    val phaseOffsetSec: Float = 0f,
+    val phase: SignalPhase = SignalPhase.NS_GREEN
+)
+
+enum class VehicleKind(val displayName: String, val length: Float, val width: Float, val height: Float, val colorHex: Long) {
+    SEDAN("City Sedan", 4.0f, 1.9f, 1.35f, 0xFF38BDF8),
+    CYBER_TAXI("Metro Taxi", 4.1f, 1.9f, 1.4f, 0xFFFFB800),
+    SPORTS_COUPE("Apex Coupe", 3.9f, 1.95f, 1.15f, 0xFFF43F5E),
+    CARGO_TRUCK("Cargo Hauler", 5.2f, 2.2f, 2.2f, 0xFF94A3B8),
+    POLICE_CRUISER("Patrol Cruiser", 4.1f, 1.95f, 1.4f, 0xFF6366F1)
+}
+
+enum class RoadAxis { NORTH_SOUTH, EAST_WEST }
+
+data class TrafficVehicle(
+    val id: String,
+    val kind: VehicleKind,
+    val axis: RoadAxis,
+    val laneCoord: Float, // Fixed X (if NS) or Z (if EW)
+    val direction: Float, // +1f or -1f
+    val position: Vec3,
+    val velocity: Vec3 = Vec3(),
+    val speed: Float = 9.0f,
+    val maxSpeed: Float = 11.5f,
+    val yawDegrees: Float = 0f,
+    val isDrivenByPlayer: Boolean = false
+)
+
+enum class CitizenRole(val label: String, val shirtColorHex: Long) {
+    PEDESTRIAN("Citizen", 0xFF38BDF8),
+    OFFICER("Traffic Officer", 0xFF6366F1),
+    SCIENTIST("Physics Researcher", 0xFF00F0FF),
+    BUILDER("City Engineer", 0xFFFFB800),
+    COURIER("Express Courier", 0xFF10B981),
+    MAYOR("District Mayor", 0xFFA855F7)
+}
+
+data class WorldCitizen(
+    val id: String,
+    val name: String,
+    val role: CitizenRole,
+    val position: Vec3,
+    val velocity: Vec3 = Vec3(),
+    val walkAxis: RoadAxis,
+    val sidewalkCoord: Float,
+    val walkDir: Float,
+    val patrolMin: Float = -52f,
+    val patrolMax: Float = 52f,
+    val isStaticNpc: Boolean = false,
+    val baseDialogue: String
+) {
+    fun contextualDialogue(env: PhysicsEnvironment): String {
+        val active = env.activeCardEffects.joinToString().lowercase()
+        return when {
+            env.isTimeFrozen -> "..."
+            env.gravity.y > 0f -> "Whoa!! Gravity just flipped! Grab onto a streetlight!"
+            "low gravity" in active || "zero gravity" in active -> "Every step feels like walking on the moon!"
+            "magnetic" in active -> "My keys and every car on the avenue are pulling toward that field!"
+            "rain" in active -> "Good thing my jacket is waterproof—the street is turning into a canal."
+            "corruption" in active -> "The skyline is glitching out! Who activated a Corruption card?"
+            else -> baseDialogue
+        }
+    }
+}
+
+object CityTrafficSystem {
+
+    val avenueCoords = listOf(-36f, 0f, 36f)
+    const val ROAD_HALF_WIDTH = 4.2f
+    const val ROAD_LIMIT = 76f
+    private const val CYCLE_TOTAL = 17.0f // 6.5 NS_G + 2.0 NS_Y + 6.5 EW_G + 2.0 EW_Y
+
+    fun isInsideRoadGrid(x: Float, z: Float): Boolean {
+        if (abs(x) > 84f || abs(z) > 84f) return false
+        val onNs = avenueCoords.any { abs(x - it) <= ROAD_HALF_WIDTH + 3.2f }
+        val onEw = avenueCoords.any { abs(z - it) <= ROAD_HALF_WIDTH + 3.2f }
+        return onNs || onEw
+    }
+
+    fun initialTrafficLights(): List<TrafficLightNode> {
+        val list = mutableListOf<TrafficLightNode>()
+        var idx = 0
+        for (ax in avenueCoords) {
+            for (az in avenueCoords) {
+                list.add(
+                    TrafficLightNode(
+                        id = "tl_${ax.toInt()}_${az.toInt()}",
+                        x = ax,
+                        z = az,
+                        phaseOffsetSec = (idx % 3) * 2.5f
+                    )
+                )
+                idx++
+            }
+        }
+        return list
+    }
+
+    fun initialCityBuildings(): List<PhysicsBody> = listOf(
+        // Realistic Downtown City Blocks positioned neatly between avenues (-36, 0, 36)
+        PhysicsBody("bldg_tower_nw", "Aetheris Spire Tower", BodyShape.PILLAR, MaterialKind.TITANIUM, Vec3(-18f, 9f, -18f), size = Vec3(10f, 18f, 10f), isStatic = true, glowColorHex = 0xFF1E293B),
+        PhysicsBody("bldg_cafe_ne", "Crosswalk Cafe", BodyShape.CUBE, MaterialKind.TIMBER, Vec3(18f, 3.2f, -18f), size = Vec3(9f, 6.4f, 8f), isStatic = true, glowColorHex = 0xFF475569),
+        PhysicsBody("bldg_lab_sw", "alter Physics Lab", BodyShape.CUBE, MaterialKind.OBSIDIAN, Vec3(-18f, 5.0f, 18f), size = Vec3(11f, 10f, 9f), isStatic = true, glowColorHex = 0xFF334155),
+        PhysicsBody("bldg_plaza_se", "Metro Transit Hub", BodyShape.CUBE, MaterialKind.TITANIUM, Vec3(18f, 4.5f, 18f), size = Vec3(10f, 9f, 10f), isStatic = true, glowColorHex = 0xFF0F172A),
+        PhysicsBody("bldg_sky_nw2", "Cobalt Residences", BodyShape.PILLAR, MaterialKind.OBSIDIAN, Vec3(-52f, 8f, -18f), size = Vec3(9f, 16f, 9f), isStatic = true, glowColorHex = 0xFF1E293B),
+        PhysicsBody("bldg_mall_ne2", "Harbor Exchange", BodyShape.CUBE, MaterialKind.SOLAR_GOLD, Vec3(52f, 4.2f, -18f), size = Vec3(10f, 8.4f, 9f), isStatic = true, glowColorHex = 0xFF334155)
+    )
+
+    fun initialVehicles(): List<TrafficVehicle> = listOf(
+        TrafficVehicle("car_taxi_1", VehicleKind.CYBER_TAXI, RoadAxis.NORTH_SOUTH, laneCoord = 2.0f, direction = 1f, position = Vec3(2.0f, 0.7f, -44f), maxSpeed = 11f),
+        TrafficVehicle("car_sedan_1", VehicleKind.SEDAN, RoadAxis.NORTH_SOUTH, laneCoord = -2.0f, direction = -1f, position = Vec3(-2.0f, 0.7f, 42f), maxSpeed = 10.5f),
+        TrafficVehicle("car_police_1", VehicleKind.POLICE_CRUISER, RoadAxis.EAST_WEST, laneCoord = 2.0f, direction = -1f, position = Vec3(32f, 0.7f, 2.0f), maxSpeed = 12.5f),
+        TrafficVehicle("car_coupe_1", VehicleKind.SPORTS_COUPE, RoadAxis.EAST_WEST, laneCoord = -2.0f, direction = 1f, position = Vec3(-48f, 0.7f, -2.0f), maxSpeed = 13.5f),
+        TrafficVehicle("car_truck_1", VehicleKind.CARGO_TRUCK, RoadAxis.NORTH_SOUTH, laneCoord = 38.0f, direction = 1f, position = Vec3(38.0f, 1.1f, -22f), maxSpeed = 8.5f),
+        TrafficVehicle("car_sedan_2", VehicleKind.SEDAN, RoadAxis.EAST_WEST, laneCoord = -38.0f, direction = 1f, position = Vec3(-26f, 0.7f, -38.0f), maxSpeed = 10.0f),
+        TrafficVehicle("car_taxi_2", VehicleKind.CYBER_TAXI, RoadAxis.NORTH_SOUTH, laneCoord = -34.0f, direction = -1f, position = Vec3(-34.0f, 0.7f, 28f), maxSpeed = 11.2f)
+    )
+
+    fun initialCitizens(): List<WorldCitizen> = listOf(
+        WorldCitizen("npc_reyes", "Officer Reyes", CitizenRole.OFFICER, Vec3(-6.2f, 0.9f, -6.5f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = -6.2f, walkDir = 1f, isStaticNpc = true, baseDialogue = "Keep an eye on the traffic lights at Main & Nexus! Tap any car to drive it."),
+        WorldCitizen("npc_lin", "Dr. Lin", CitizenRole.SCIENTIST, Vec3(-12f, 0.9f, 12f), walkAxis = RoadAxis.EAST_WEST, sidewalkCoord = 12f, walkDir = 1f, isStaticNpc = true, baseDialogue = "Welcome to alter! Try activating Low Gravity or Time Freeze while cars cross the intersection."),
+        WorldCitizen("npc_vance", "Mayor Vance", CitizenRole.MAYOR, Vec3(12f, 0.9f, 12f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = 12f, walkDir = -1f, isStaticNpc = true, baseDialogue = "This city is shared by players and citizens alike. Expand blocks or leave notes for visitors!"),
+        WorldCitizen("npc_maya", "Courier Maya", CitizenRole.COURIER, Vec3(6.2f, 0.9f, -24f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = 6.2f, walkDir = 1f, baseDialogue = "Running deliveries across Aetheris Avenue—hope nobody flips gravity today!"),
+        WorldCitizen("npc_kai", "Citizen Kai", CitizenRole.PEDESTRIAN, Vec3(-6.2f, 0.9f, 19f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = -6.2f, walkDir = -1f, baseDialogue = "Just strolling past the Crosswalk Cafe."),
+        WorldCitizen("npc_mateo", "Builder Mateo", CitizenRole.BUILDER, Vec3(22f, 0.9f, -6.2f), walkAxis = RoadAxis.EAST_WEST, sidewalkCoord = -6.2f, walkDir = -1f, baseDialogue = "Checking road foundations near the eastern district."),
+        WorldCitizen("npc_aria", "Citizen Aria", CitizenRole.PEDESTRIAN, Vec3(-28f, 0.9f, 6.2f), walkAxis = RoadAxis.EAST_WEST, sidewalkCoord = 6.2f, walkDir = 1f, baseDialogue = "Waiting for the walk signal before crossing."),
+        WorldCitizen("npc_nia", "Student Nia", CitizenRole.PEDESTRIAN, Vec3(42.2f, 0.9f, -12f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = 42.2f, walkDir = 1f, baseDialogue = "Studying real-time rigid-body physics in the plaza!")
+    )
+
+    fun stepTrafficLights(lights: List<TrafficLightNode>, simTime: Float): List<TrafficLightNode> {
+        return lights.map { tl ->
+            val t = ((simTime + tl.phaseOffsetSec) % CYCLE_TOTAL + CYCLE_TOTAL) % CYCLE_TOTAL
+            val phase = when {
+                t < 6.5f -> SignalPhase.NS_GREEN
+                t < 8.5f -> SignalPhase.NS_YELLOW
+                t < 15.0f -> SignalPhase.EW_GREEN
+                else -> SignalPhase.EW_YELLOW
+            }
+            tl.copy(phase = phase)
+        }
+    }
+
+    fun stepVehicles(
+        vehicles: List<TrafficVehicle>,
+        lights: List<TrafficLightNode>,
+        env: PhysicsEnvironment,
+        playerPos: Vec3,
+        playerYawDeg: Float,
+        moveStickX: Float,
+        moveStickZ: Float,
+        terrainHeightAt: (Float, Float) -> Float,
+        dt: Float
+    ): List<TrafficVehicle> {
+        if (env.isTimeFrozen) return vehicles
+        val simDt = (dt * env.timeScale.coerceIn(0.05f, 3.0f)).coerceIn(0.001f, 0.05f)
+        val lowGravOrFlipped = env.gravity.y > -4.5f
+
+        return vehicles.mapIndexed { idx, car ->
+            if (car.isDrivenByPlayer) {
+                val steerSign = if (moveStickZ < -0.08f) -1f else 1f
+                val throttleFactor = (0.4f + 0.6f * abs(moveStickZ)).coerceIn(0.4f, 1f)
+                val steerDelta = moveStickX * 105f * steerSign * throttleFactor * simDt
+                val nextYawDeg = ((car.yawDegrees + steerDelta) % 360f + 360f) % 360f
+                val yawRad = Math.toRadians(nextYawDeg.toDouble())
+                val fwdX = sin(yawRad).toFloat()
+                val fwdZ = cos(yawRad).toFloat()
+                val driveSpeed = moveStickZ * 18.5f
+                var vx = fwdX * driveSpeed + env.wind.x * 0.1f
+                var vz = fwdZ * driveSpeed + env.wind.z * 0.1f
+                var nx = (car.position.x + vx * simDt).coerceIn(-160f, 160f)
+                var nz = (car.position.z + vz * simDt).coerceIn(-160f, 160f)
+                // Gentle bumper push against nearby AI vehicles
+                for (j in vehicles.indices) {
+                    if (j == idx) continue
+                    val other = vehicles[j]
+                    val dx = nx - other.position.x
+                    val dz = nz - other.position.z
+                    val dSq = dx * dx + dz * dz
+                    if (dSq in 0.001f..11.5f) {
+                        val d = kotlin.math.sqrt(dSq)
+                        val push = (3.4f - d) * 0.55f
+                        nx += (dx / d) * push
+                        nz += (dz / d) * push
+                        vx *= 0.72f
+                        vz *= 0.72f
+                    }
+                }
+                val groundY = terrainHeightAt(nx, nz) + car.kind.height * 0.5f
+                val vy = if (lowGravOrFlipped) car.velocity.y + env.gravity.y * simDt else 0f
+                val nextY = if (lowGravOrFlipped) (car.position.y + vy * simDt).coerceIn(groundY, 45f) else groundY
+                return@mapIndexed car.copy(
+                    position = Vec3(nx, nextY, nz),
+                    velocity = Vec3(vx, vy, vz),
+                    speed = abs(driveSpeed),
+                    yawDegrees = nextYawDeg
+                )
+            }
+
+            // Check upcoming red/yellow traffic light in front of car
+            var targetSpeed = car.maxSpeed
+            val stopDist = if (env.globalFrictionMultiplier < 0.3f) 3.0f else 9.5f
+            for (tl in lights) {
+                val isRedForCar = when (car.axis) {
+                    RoadAxis.NORTH_SOUTH -> tl.phase != SignalPhase.NS_GREEN
+                    RoadAxis.EAST_WEST -> tl.phase != SignalPhase.EW_GREEN
+                }
+                if (!isRedForCar) continue
+
+                val distToLight = when (car.axis) {
+                    RoadAxis.NORTH_SOUTH -> if (abs(car.position.x - tl.x) < 5f) (tl.z - car.position.z) * car.direction else 999f
+                    RoadAxis.EAST_WEST -> if (abs(car.position.z - tl.z) < 5f) (tl.x - car.position.x) * car.direction else 999f
+                }
+                if (distToLight in 4.8f..stopDist + 4.8f) {
+                    targetSpeed = 0f
+                    break
+                }
+            }
+
+            // Yield to player or car ahead
+            val toPlayer = playerPos - car.position
+            if (toPlayer.lengthSq() < 26f) {
+                val fwdDot = if (car.axis == RoadAxis.NORTH_SOUTH) toPlayer.z * car.direction else toPlayer.x * car.direction
+                if (fwdDot > 0f) targetSpeed = 0f
+            }
+            for (j in vehicles.indices) {
+                if (j == idx) continue
+                val other = vehicles[j]
+                val d = other.position - car.position
+                if (d.lengthSq() < 64f) {
+                    val fwdDot = if (car.axis == RoadAxis.NORTH_SOUTH) d.z * car.direction else d.x * car.direction
+                    if (fwdDot > 0f && abs(if (car.axis == RoadAxis.NORTH_SOUTH) d.x else d.z) < 2.2f) {
+                        targetSpeed = min(targetSpeed, 0f)
+                    }
+                }
+            }
+
+            val accelRate = if (targetSpeed < car.speed) 14f else 6.5f
+            val nextSpeed = if (lowGravOrFlipped) car.speed * 0.97f else {
+                if (car.speed < targetSpeed) min(targetSpeed, car.speed + accelRate * simDt)
+                else max(targetSpeed, car.speed - accelRate * simDt)
+            }
+
+            // Apply Reality Card forces (Magnetic, Gravity, Wind, Impulses)
+            var vx = if (car.axis == RoadAxis.NORTH_SOUTH) car.velocity.x * 0.9f else car.direction * nextSpeed
+            var vz = if (car.axis == RoadAxis.NORTH_SOUTH) car.direction * nextSpeed else car.velocity.z * 0.9f
+            if (abs(env.magneticFieldStrength) > 0.5f) {
+                val toMag = (env.magneticCenter - car.position).normalized()
+                vx += toMag.x * env.magneticFieldStrength * 3.5f * simDt
+                vz += toMag.z * env.magneticFieldStrength * 3.5f * simDt
+            }
+
+            var nx = car.position.x + vx * simDt
+            var nz = car.position.z + vz * simDt
+            if (car.axis == RoadAxis.NORTH_SOUTH && abs(nx - car.laneCoord) < 1.5f && !lowGravOrFlipped) {
+                nx = car.laneCoord
+            } else if (car.axis == RoadAxis.EAST_WEST && abs(nz - car.laneCoord) < 1.5f && !lowGravOrFlipped) {
+                nz = car.laneCoord
+            }
+
+            // Wrap seamlessly around city perimeter
+            if (car.axis == RoadAxis.NORTH_SOUTH) {
+                if (nz > ROAD_LIMIT) nz = -ROAD_LIMIT
+                if (nz < -ROAD_LIMIT) nz = ROAD_LIMIT
+            } else {
+                if (nx > ROAD_LIMIT) nx = -ROAD_LIMIT
+                if (nx < -ROAD_LIMIT) nx = ROAD_LIMIT
+            }
+
+            val groundY = terrainHeightAt(nx, nz) + car.kind.height * 0.5f
+            var vy = car.velocity.y + env.gravity.y * simDt
+            var ny = car.position.y + vy * simDt
+            if (ny <= groundY && env.gravity.y <= 0f) {
+                ny = groundY
+                vy = if (abs(vy) > 3f && env.globalBounceMultiplier > 1.15f) abs(vy) * 0.65f else 0f
+            }
+            if (ny > 50f) {
+                ny = 50f
+                vy = 0f
+            }
+
+            val yaw = when (car.axis) {
+                RoadAxis.NORTH_SOUTH -> if (car.direction > 0f) 0f else 180f
+                RoadAxis.EAST_WEST -> if (car.direction > 0f) 90f else 270f
+            }
+
+            car.copy(
+                position = Vec3(nx, ny, nz),
+                velocity = Vec3(vx, vy, vz),
+                speed = nextSpeed,
+                yawDegrees = yaw
+            )
+        }
+    }
+
+    fun stepCitizens(
+        citizens: List<WorldCitizen>,
+        lights: List<TrafficLightNode>,
+        env: PhysicsEnvironment,
+        terrainHeightAt: (Float, Float) -> Float,
+        dt: Float
+    ): List<WorldCitizen> {
+        if (env.isTimeFrozen) return citizens
+        val simDt = (dt * env.timeScale.coerceIn(0.05f, 3.0f)).coerceIn(0.001f, 0.05f)
+        val lowGrav = env.gravity.y > -4.5f
+
+        return citizens.map { c ->
+            var vx = c.velocity.x
+            var vz = c.velocity.z
+            var dir = c.walkDir
+
+            if (!c.isStaticNpc && !lowGrav) {
+                val walkSpeed = 2.1f
+                // Pause at crosswalks if light is red for pedestrian axis
+                var canWalk = true
+                for (tl in lights) {
+                    val nearCrosswalk = if (c.walkAxis == RoadAxis.NORTH_SOUTH) {
+                        abs(c.position.x - tl.x) < 8f && abs(c.position.z - tl.z) in 4.0f..6.5f
+                    } else {
+                        abs(c.position.z - tl.z) < 8f && abs(c.position.x - tl.x) in 4.0f..6.5f
+                    }
+                    if (nearCrosswalk) {
+                        val green = if (c.walkAxis == RoadAxis.NORTH_SOUTH) tl.phase == SignalPhase.NS_GREEN else tl.phase == SignalPhase.EW_GREEN
+                        if (!green) {
+                            canWalk = false
+                            break
+                        }
+                    }
+                }
+                if (canWalk) {
+                    if (c.walkAxis == RoadAxis.NORTH_SOUTH) vz = dir * walkSpeed else vx = dir * walkSpeed
+                } else {
+                    vx = 0f; vz = 0f
+                }
+            } else {
+                vx *= 0.94f
+                vz *= 0.94f
+            }
+
+            var nx = c.position.x + vx * simDt
+            var nz = c.position.z + vz * simDt
+            if (!c.isStaticNpc) {
+                if (c.walkAxis == RoadAxis.NORTH_SOUTH) {
+                    if (nz > c.patrolMax) { nz = c.patrolMax; dir = -1f }
+                    if (nz < c.patrolMin) { nz = c.patrolMin; dir = 1f }
+                } else {
+                    if (nx > c.patrolMax) { nx = c.patrolMax; dir = -1f }
+                    if (nx < c.patrolMin) { nx = c.patrolMin; dir = 1f }
+                }
+            }
+
+            val groundY = terrainHeightAt(nx, nz) + 0.9f
+            var vy = c.velocity.y + env.gravity.y * simDt
+            var ny = c.position.y + vy * simDt
+            if (ny <= groundY && env.gravity.y <= 0f) {
+                ny = groundY
+                vy = 0f
+            }
+            if (ny > 48f) { ny = 48f; vy = 0f }
+
+            c.copy(
+                position = Vec3(nx, ny, nz),
+                velocity = Vec3(vx, vy, vz),
+                walkDir = dir
+            )
+        }
+    }
+}

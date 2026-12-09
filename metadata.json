@@ -1,0 +1,6 @@
+{
+  "name": "Alter",
+  "description": "Persistent multiplayer open-world physics sandbox with Reality Cards, What-If simulations, and community world building.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

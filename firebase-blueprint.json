@@ -1,0 +1,305 @@
+{
+  "entities": {
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Private user account preferences, PII email, card progression, and sandbox settings scoped exclusively to the owning user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "username": { "type": "string", "description": "Display handle chosen by the architect." },
+        "email": { "type": "string", "format": "email", "description": "Verified Google account email (owner-private PII)." },
+        "ageTier": { "type": "string", "enum": ["teen", "adult"], "description": "Safety tier setting." },
+        "privacyMode": { "type": "string", "enum": ["public", "friends", "private"], "description": "Visibility preference." },
+        "activeWorldId": { "type": "string", "description": "Last active world identifier." },
+        "cameraMode": { "type": "string", "description": "Selected camera perspective enum name." },
+        "visualTheme": { "type": "string", "description": "Selected visual theme enum name." },
+        "graphicsQuality": { "type": "string", "description": "Selected graphics tier enum name." },
+        "timeOfDayHours": { "type": "number", "description": "World time-of-day in hours [0..24]." },
+        "soundEnabled": { "type": "boolean", "description": "Synthesized sound effects toggle." },
+        "hapticsEnabled": { "type": "boolean", "description": "Haptic feedback toggle." },
+        "autoDayNight": { "type": "boolean", "description": "Automatic solar progression toggle." },
+        "onboardingDone": { "type": "boolean", "description": "Whether onboarding walkthrough was completed." },
+        "favoriteCardIds": { "type": "array", "description": "Bounded list of favorited Reality Card IDs." },
+        "unlockedCardIds": { "type": "array", "description": "Bounded list of unlocked Reality Card IDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "username", "createdAt", "updatedAt"]
+    },
+    "PublicArchitectProfile": {
+      "title": "PublicArchitectProfile",
+      "description": "Non-PII public architect profile shown in social discovery and session presence.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID." },
+        "username": { "type": "string", "description": "Public display name." },
+        "roleLabel": { "type": "string", "description": "Public architect role title." },
+        "bio": { "type": "string", "description": "Short architect biography." },
+        "worldsCreated": { "type": "integer", "description": "Count of created personal worlds." },
+        "cardsDiscovered": { "type": "integer", "description": "Count of unlocked Reality Cards." },
+        "discoverable": { "type": "boolean", "description": "Whether visible in public architect directory." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "username", "discoverable", "createdAt", "updatedAt"]
+    },
+    "UserWorldSave": {
+      "title": "UserWorldSave",
+      "description": "Per-world serialized buildings, terrain edits, active cards, player pose, and discoveries owned by a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "worldId": { "type": "string", "description": "World ID matching document ID." },
+        "worldMetaJson": { "type": "string", "description": "Validated JSON for WorldMeta." },
+        "bodiesJson": { "type": "string", "description": "Validated JSON array of finite PhysicsBody objects." },
+        "terrainDeltasJson": { "type": "string", "description": "Validated JSON array of TerrainDelta edits." },
+        "activeCardIds": { "type": "array", "description": "Up to 6 active Reality Card IDs." },
+        "playerPoseJson": { "type": "string", "description": "Validated JSON for PlayerAvatarPhysics." },
+        "discoveriesJson": { "type": "string", "description": "Validated JSON array of DiscoveryRecord entries." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "worldId", "worldMetaJson", "bodiesJson", "playerPoseJson", "createdAt", "updatedAt"]
+    },
+    "UserSnapshot": {
+      "title": "UserSnapshot",
+      "description": "User-saved world rollback checkpoint.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "worldId": { "type": "string", "description": "Target world ID." },
+        "label": { "type": "string", "description": "Checkpoint label." },
+        "payloadJson": { "type": "string", "description": "Serialized snapshot bodies, active cards, and terrain edits." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "worldId", "label", "payloadJson", "createdAt", "updatedAt"]
+    },
+    "UserWhatIfExperiment": {
+      "title": "UserWhatIfExperiment",
+      "description": "Isolated What-If simulation branch owned by a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Branch title." },
+        "hypothesis": { "type": "string", "description": "Experimental physics hypothesis." },
+        "sourceWorldId": { "type": "string", "description": "Origin world ID." },
+        "sourceRegionId": { "type": "string", "description": "Origin region ID." },
+        "branchName": { "type": "string", "description": "Branch slug." },
+        "visibility": { "type": "string", "enum": ["private", "public"], "description": "Experiment visibility." },
+        "payloadJson": { "type": "string", "description": "Serialized experiment state." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "sourceWorldId", "visibility", "payloadJson", "createdAt", "updatedAt"]
+    },
+    "WorldDirectoryEntry": {
+      "title": "WorldDirectoryEntry",
+      "description": "Shared or personal planet directory metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Creator Firebase Auth UID." },
+        "name": { "type": "string", "description": "Planet or world title." },
+        "primeWorld": { "type": "boolean", "description": "Whether official Prime Universe." },
+        "ownerName": { "type": "string", "description": "Display name of world creator." },
+        "visibility": { "type": "string", "enum": ["public", "private"], "description": "World visibility." },
+        "seed": { "type": "integer", "description": "Deterministic procedural generation seed." },
+        "description": { "type": "string", "description": "World overview description." },
+        "baseGravityY": { "type": "number", "description": "Baseline vertical gravitational acceleration." },
+        "portalLinkedWorldId": { "type": "string", "description": "Linked portal destination world ID." },
+        "starterTemplate": { "type": "boolean", "description": "Whether starter template planet." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["ownerId", "name", "primeWorld", "ownerName", "visibility", "seed", "baseGravityY", "createdAt", "updatedAt"]
+    },
+    "WorldPeerPresence": {
+      "title": "WorldPeerPresence",
+      "description": "Live multiplayer avatar state inside a specific world.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Player UID matching document ID." },
+        "worldId": { "type": "string", "description": "Current world ID." },
+        "username": { "type": "string", "description": "Display handle." },
+        "posX": { "type": "number", "description": "World X coordinate." },
+        "posY": { "type": "number", "description": "World Y coordinate." },
+        "posZ": { "type": "number", "description": "World Z coordinate." },
+        "yawDegrees": { "type": "number", "description": "Avatar facing yaw." },
+        "activeCardBadge": { "type": "string", "description": "Optional active card badge name." },
+        "online": { "type": "boolean", "description": "Whether player is actively present." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "worldId", "username", "posX", "posY", "posZ", "yawDegrees", "online", "createdAt", "updatedAt"]
+    },
+    "WorldNoteEntry": {
+      "title": "WorldNoteEntry",
+      "description": "Player-authored spatial note or community challenge pinned inside a world.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "description": "Author Firebase Auth UID." },
+        "worldId": { "type": "string", "description": "Parent world ID." },
+        "targetType": { "type": "string", "description": "Anchor target type (region, building, portal, card)." },
+        "targetId": { "type": "string", "description": "Anchor target ID." },
+        "authorName": { "type": "string", "description": "Display name of author." },
+        "title": { "type": "string", "description": "Short note title." },
+        "body": { "type": "string", "description": "Message or challenge text." },
+        "posX": { "type": "number", "description": "Anchor X." },
+        "posY": { "type": "number", "description": "Anchor Y." },
+        "posZ": { "type": "number", "description": "Anchor Z." },
+        "challenge": { "type": "boolean", "description": "Whether marked as a community challenge." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["authorId", "worldId", "targetType", "targetId", "authorName", "title", "body", "posX", "posY", "posZ", "challenge", "createdAt", "updatedAt"]
+    },
+    "WorldChatMessage": {
+      "title": "WorldChatMessage",
+      "description": "Real-time session chat entry scoped to a world.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "description": "Sender Firebase Auth UID." },
+        "worldId": { "type": "string", "description": "World scope ID." },
+        "senderName": { "type": "string", "description": "Display name." },
+        "message": { "type": "string", "description": "Chat message content." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["senderId", "worldId", "senderName", "message", "createdAt"]
+    },
+    "WorldProposalEntry": {
+      "title": "WorldProposalEntry",
+      "description": "Community proposal for world expansions, What-If merges, or new Reality Cards.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "description": "Proposer Firebase Auth UID." },
+        "worldId": { "type": "string", "description": "World ID." },
+        "title": { "type": "string", "description": "Proposal headline." },
+        "proposalType": { "type": "string", "description": "Category slug (region_expansion, card_submission, what_if_merge)." },
+        "authorName": { "type": "string", "description": "Author handle." },
+        "regionName": { "type": "string", "description": "Target region label." },
+        "description": { "type": "string", "description": "Proposal details." },
+        "votesUp": { "type": "integer", "description": "Upvote counter." },
+        "votesDown": { "type": "integer", "description": "Downvote counter." },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"], "description": "Review status." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["authorId", "worldId", "title", "proposalType", "authorName", "regionName", "description", "votesUp", "votesDown", "status", "createdAt", "updatedAt"]
+    },
+    "ProposalVoteRecord": {
+      "title": "ProposalVoteRecord",
+      "description": "Per-user vote receipt preventing duplicate voting on proposals.",
+      "type": "object",
+      "properties": {
+        "voterId": { "type": "string", "description": "Voter Firebase Auth UID matching doc ID." },
+        "upvote": { "type": "boolean", "description": "True for upvote, false for downvote." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["voterId", "upvote", "createdAt"]
+    },
+    "UserEntitlement": {
+      "title": "UserEntitlement",
+      "description": "Server-verified Google Play subscription entitlement. Client read-only.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "planCode": { "type": "string", "enum": ["explorer", "creator", "architect", "infinity"], "description": "Active verified plan code." },
+        "verified": { "type": "boolean", "description": "True only after backend Play Developer API receipt validation." },
+        "productId": { "type": "string", "description": "Play Store subscription product ID." },
+        "expiryTimeMs": { "type": "integer", "description": "Expiration timestamp in epoch ms." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "planCode", "verified", "updatedAt"]
+    },
+    "BillingVerificationSubmission": {
+      "title": "BillingVerificationSubmission",
+      "description": "Client-submitted Google Play purchase token awaiting backend verification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Purchasing user's Firebase Auth UID." },
+        "productId": { "type": "string", "description": "Play Billing product ID." },
+        "purchaseToken": { "type": "string", "description": "Opaque Play Billing purchase token." },
+        "orderId": { "type": "string", "description": "Play Billing order identifier." },
+        "purchaseState": { "type": "integer", "description": "BillingClient PurchaseState code." },
+        "status": { "type": "string", "enum": ["pending_verification", "verified", "rejected"], "description": "Verification workflow state." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "productId", "purchaseToken", "orderId", "purchaseState", "status", "createdAt", "updatedAt"]
+    },
+    "ModerationReport": {
+      "title": "ModerationReport",
+      "description": "Safety and abuse report submitted by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "description": "Reporter Firebase Auth UID." },
+        "targetType": { "type": "string", "description": "Reported entity category." },
+        "targetId": { "type": "string", "description": "Target entity ID." },
+        "reason": { "type": "string", "description": "Summary reason." },
+        "details": { "type": "string", "description": "Additional context." },
+        "status": { "type": "string", "enum": ["open", "reviewed", "resolved"], "description": "Moderation queue status." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["reporterId", "targetType", "targetId", "reason", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Owner-isolated private settings, card progression, and account PII."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicArchitectProfile" },
+      "description": "Non-PII public architect directory records."
+    },
+    "/users/{userId}/worldSaves/{worldId}": {
+      "schema": { "$ref": "#/entities/UserWorldSave" },
+      "description": "Owner-isolated per-world cloud saves for buildings, terrain edits, active cards, and player pose."
+    },
+    "/users/{userId}/snapshots/{snapId}": {
+      "schema": { "$ref": "#/entities/UserSnapshot" },
+      "description": "Owner-isolated rollback checkpoints."
+    },
+    "/users/{userId}/experiments/{expId}": {
+      "schema": { "$ref": "#/entities/UserWhatIfExperiment" },
+      "description": "Owner-isolated What-If simulation branches."
+    },
+    "/worlds/{worldId}": {
+      "schema": { "$ref": "#/entities/WorldDirectoryEntry" },
+      "description": "Public worlds and private personal planets metadata."
+    },
+    "/worlds/{worldId}/peers/{peerId}": {
+      "schema": { "$ref": "#/entities/WorldPeerPresence" },
+      "description": "Real-time multiplayer player positions inside a world."
+    },
+    "/worlds/{worldId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/WorldNoteEntry" },
+      "description": "Community notes and challenges anchored inside worlds."
+    },
+    "/worlds/{worldId}/chat/{msgId}": {
+      "schema": { "$ref": "#/entities/WorldChatMessage" },
+      "description": "Live session chat feed scoped per world."
+    },
+    "/worlds/{worldId}/proposals/{proposalId}": {
+      "schema": { "$ref": "#/entities/WorldProposalEntry" },
+      "description": "Community world and card proposals."
+    },
+    "/worlds/{worldId}/proposals/{proposalId}/votes/{voterId}": {
+      "schema": { "$ref": "#/entities/ProposalVoteRecord" },
+      "description": "Atomic per-user vote receipts enforcing one vote per user per proposal."
+    },
+    "/entitlements/{userId}": {
+      "schema": { "$ref": "#/entities/UserEntitlement" },
+      "description": "Server-managed verified subscription entitlement read by owner only."
+    },
+    "/billingVerifications/{verificationId}": {
+      "schema": { "$ref": "#/entities/BillingVerificationSubmission" },
+      "description": "Play Billing receipt token submissions queued for server verification."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ModerationReport" },
+      "description": "Player safety and moderation reports."
+    }
+  }
+}

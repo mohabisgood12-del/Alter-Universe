@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer orbital ring inside 66dp safe zone -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,24 A30,30 0 1,1 53.99,24 Z"
+        android:strokeWidth="2.5"
+        android:strokeColor="#38BDF8" />
+    <!-- Isometric crystal diamond core -->
+    <path
+        android:fillColor="#7C3AED"
+        android:pathData="M54,27 L77,54 L54,81 L31,54 Z" />
+    <!-- Stylized bold 'A' physics prism -->
+    <path
+        android:fillColor="#00F0FF"
+        android:pathData="M54,32 L72,72 L62.5,72 L58.8,63.5 L49.2,63.5 L45.5,72 L36,72 Z M54,44.5 L51.4,56.5 L56.6,56.5 Z" />
+    <!-- Specular apex facet -->
+    <path
+        android:fillColor="#E0F2FE"
+        android:pathData="M54,32 L61,48 L54,44.5 L47,48 Z" />
+</vector>
