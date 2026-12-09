@@ -17,6 +17,9 @@ const MODEL_PATHS := [
 
 var player: CharacterBody3D
 var camera: Camera3D
+var camera_arm: SpringArm3D
+var touch_look_active := false
+var last_look_position := Vector2.ZERO
 var speed_label: Label
 var fps_label: Label
 var status_label: Label
@@ -233,6 +236,7 @@ func _build_player() -> void:
 	spring.rotation_degrees.x = -12
 	spring.margin = 0.2
 	player.add_child(spring)
+	camera_arm = spring
 	camera = Camera3D.new()
 	camera.current = true
 	camera.fov = 72
@@ -274,58 +278,97 @@ func _build_pedestrians() -> void:
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
+	layer.layer = 5
 	add_child(layer)
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
 
 	var top := HBoxContainer.new()
-	top.position = Vector2(24, 20)
-	top.add_theme_constant_override("separation", 16)
+	top.position = Vector2(24, 18)
+	top.add_theme_constant_override("separation", 14)
 	root.add_child(top)
 	speed_label = Label.new()
 	speed_label.text = "000 KM/H"
-	speed_label.add_theme_font_size_override("font_size", 30)
+	speed_label.add_theme_font_size_override("font_size", 28)
 	top.add_child(speed_label)
 	fps_label = Label.new()
 	fps_label.text = "FPS --"
-	fps_label.add_theme_font_size_override("font_size", 18)
+	fps_label.add_theme_font_size_override("font_size", 16)
 	top.add_child(fps_label)
 	status_label = Label.new()
-	status_label.text = "CITY FREE ROAM"
-	status_label.add_theme_font_size_override("font_size", 17)
+	status_label.text = "ALTER UNIVERSE  •  FREE ROAM"
+	status_label.add_theme_font_size_override("font_size", 16)
 	top.add_child(status_label)
 
-	var controls := HBoxContainer.new()
-	controls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	controls.offset_left = 20
-	controls.offset_right = -20
-	controls.offset_top = -112
-	controls.offset_bottom = -18
-	controls.alignment = BoxContainer.ALIGNMENT_CENTER
-	controls.add_theme_constant_override("separation", 14)
-	root.add_child(controls)
-	_add_hold_button(controls, "LEFT", "steer_left")
-	_add_hold_button(controls, "RIGHT", "steer_right")
-	_add_hold_button(controls, "BRAKE", "brake")
-	_add_hold_button(controls, "ACCELERATE", "accelerate")
+	# A transparent input surface lets the player rotate the chase camera with a thumb swipe.
+	var look_surface := Control.new()
+	look_surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	look_surface.mouse_filter = Control.MOUSE_FILTER_STOP
+	look_surface.gui_input.connect(_on_look_surface_input)
+	root.add_child(look_surface)
 
-	var help := Label.new()
-	help.text = "Touch controls • WASD / arrows also work"
-	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	help.offset_left = 24
-	help.offset_top = -40
-	help.offset_bottom = -12
-	root.add_child(help)
+	# Controls are anchored to the lower corners so they remain reachable on different phones.
+	_add_mobile_button(root, "◀", "steer_left", 0.025, 0.69, 0.105, 0.91)
+	_add_mobile_button(root, "▶", "steer_right", 0.115, 0.69, 0.195, 0.91)
+	_add_mobile_button(root, "BRAKE", "brake", 0.765, 0.72, 0.875, 0.92)
+	_add_mobile_button(root, "DRIVE", "accelerate", 0.885, 0.65, 0.985, 0.92)
 
-func _add_hold_button(parent: HBoxContainer, title: String, action: String) -> void:
+	var hint := Label.new()
+	hint.text = "SWIPE RIGHT SIDE TO LOOK AROUND"
+	hint.add_theme_font_size_override("font_size", 12)
+	hint.modulate = Color(1, 1, 1, 0.72)
+	hint.anchor_left = 0.5
+	hint.anchor_right = 0.5
+	hint.anchor_top = 1.0
+	hint.anchor_bottom = 1.0
+	hint.offset_left = -125
+	hint.offset_right = 125
+	hint.offset_top = -34
+	hint.offset_bottom = -12
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(hint)
+
+func _add_mobile_button(root: Control, title: String, action: String, left: float, top: float, right: float, bottom: float) -> void:
 	var button := Button.new()
 	button.text = title
-	button.custom_minimum_size = Vector2(132, 76)
-	button.add_theme_font_size_override("font_size", 17)
+	button.anchor_left = left
+	button.anchor_top = top
+	button.anchor_right = right
+	button.anchor_bottom = bottom
+	button.offset_left = 0
+	button.offset_top = 0
+	button.offset_right = 0
+	button.offset_bottom = 0
+	button.custom_minimum_size = Vector2(72, 72)
+	button.add_theme_font_size_override("font_size", 18)
+	button.focus_mode = Control.FOCUS_NONE
+	button.modulate = Color(1, 1, 1, 0.88)
 	button.button_down.connect(func(): Input.action_press(action))
 	button.button_up.connect(func(): Input.action_release(action))
-	parent.add_child(button)
+	root.add_child(button)
+
+func _on_look_surface_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			touch_look_active = event.position.x > get_viewport().get_visible_rect().size.x * 0.38
+			last_look_position = event.position
+		else:
+			touch_look_active = false
+	elif event is InputEventScreenDrag and touch_look_active:
+		_rotate_camera_from_drag(event.relative)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		touch_look_active = event.pressed and event.position.x > get_viewport().get_visible_rect().size.x * 0.38
+		last_look_position = event.position
+	elif event is InputEventMouseMotion and touch_look_active and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_rotate_camera_from_drag(event.relative)
+
+func _rotate_camera_from_drag(relative: Vector2) -> void:
+	if camera_arm == null:
+		return
+	camera_arm.rotation.y -= relative.x * 0.006
+	camera_arm.rotation.x = clamp(camera_arm.rotation.x - relative.y * 0.004, deg_to_rad(-28.0), deg_to_rad(8.0))
 
 func _update_traffic(delta: float) -> void:
 	for car in traffic:
