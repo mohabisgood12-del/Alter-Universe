@@ -4,7 +4,7 @@ config_version=5
 [application]
 config/name="Alter Universe"
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.7", "GL Compatibility")
+config/features=PackedStringArray("4.7", "Mobile")
 config/description="Original open-world city sandbox"
 
 [display]
