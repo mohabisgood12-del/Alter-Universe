@@ -12,6 +12,12 @@ android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
+  // Godot stores imported resources in the hidden .godot directory.
+  // Preserve that directory when AAPT packages the embedded project assets.
+  androidResources {
+    ignoreAssetsPattern = "!.svn:!.git:!.gitignore:!.ds_store:!*.scc:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~"
+  }
+
   defaultConfig {
     applicationId = "com.aistudio.alter.vxqmzt"
     minSdk = 24
