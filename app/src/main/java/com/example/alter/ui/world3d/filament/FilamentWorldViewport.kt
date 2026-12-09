@@ -235,13 +235,16 @@ private class FilamentSceneController(
     private var camTarget = Vec3(0f, 2f, 0f)
     private var animTime = 0f
     private var lastFrameNs = 0L
+    private var lastRenderNs = 0L
+    private val targetFrameIntervalNs = 25_000_000L // 40 FPS ceiling to protect the UI thread.
     private var disposed = false
 
     init {
         view.scene = scene
         view.camera = camera
         view.antiAliasing = View.AntiAliasing.FXAA
-        view.isPostProcessingEnabled = true
+        // Keep the mobile path predictable; heavy post-processing caused frame-time spikes.
+        view.isPostProcessingEnabled = false
 
         // Build static city roads & intersection crosswalks once
         roadsMesh = FilamentMeshBuilder.buildCityRoadsMesh(engine)
@@ -283,8 +286,10 @@ private class FilamentSceneController(
         Choreographer.getInstance().postFrameCallback(this)
         if (!uiHelper.isReadyToRender) return
         val sc = swapChain ?: return
+        if (lastRenderNs != 0L && frameTimeNanos - lastRenderNs < targetFrameIntervalNs) return
+        lastRenderNs = frameTimeNanos
 
-        val dt = if (lastFrameNs == 0L) 0.016f else ((frameTimeNanos - lastFrameNs) / 1_000_000_000.0f).coerceIn(0.001f, 0.05f)
+        val dt = if (lastFrameNs == 0L) 0.025f else ((frameTimeNanos - lastFrameNs) / 1_000_000_000.0f).coerceIn(0.001f, 0.05f)
         lastFrameNs = frameTimeNanos
         animTime = (animTime + dt) % 628f
 
@@ -351,10 +356,10 @@ private class FilamentSceneController(
             if (sunLightEntity != 0) helper.destroyEntity(sunLightEntity)
             sunLightEntity = EntityManager.get().create()
             val shadowOpts = LightManager.ShadowOptions().apply {
-                mapSize = atmo.shadowMapSize
-                shadowCascades = atmo.shadowCascades
-                maxShadowDistance = 120f
-                screenSpaceContactShadows = true
+                mapSize = min(atmo.shadowMapSize, 1024)
+                shadowCascades = 1
+                maxShadowDistance = 72f
+                screenSpaceContactShadows = false
                 constantBias = 0.0012f
                 normalBias = 0.002f
             }
@@ -438,7 +443,7 @@ private class FilamentSceneController(
             lastVegSeed = st.worldSeed
         }
 
-        if (waterEntity == 0 || (nowNs - lastWaterUpdateNs) > 75_000_000L) {
+        if (waterEntity == 0 || (nowNs - lastWaterUpdateNs) > 250_000_000L) {
             if (waterEntity != 0) helper.destroyEntity(waterEntity)
             waterMesh?.destroy(engine)
             waterMesh = FilamentMeshBuilder.buildWaterGridMesh(engine, st.worldSeed, st.terrainDeltas, st.env, animTime)
@@ -446,7 +451,7 @@ private class FilamentSceneController(
             lastWaterUpdateNs = nowNs
         }
 
-        if (atmoEntity == 0 || (nowNs - lastAtmoUpdateNs) > 55_000_000L) {
+        if (atmoEntity == 0 || (nowNs - lastAtmoUpdateNs) > 160_000_000L) {
             if (atmoEntity != 0) helper.destroyEntity(atmoEntity)
             atmoMesh?.destroy(engine)
             atmoMesh = FilamentMeshBuilder.buildAtmosphereAndParticlesMesh(engine, st.player.position, atmo, st.env, animTime, st.lastShockwaveTimeMs)
