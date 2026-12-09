@@ -27,6 +27,25 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Prepare embedded Godot project and import city assets
+        run: |
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o /tmp/godot-linux.zip
+          mkdir -p /tmp/godot-editor
+          unzip -q /tmp/godot-linux.zip -d /tmp/godot-editor
+          GODOT_BIN="$(find /tmp/godot-editor -type f -name 'Godot*' | head -n 1)"
+          test -n "$GODOT_BIN"
+          chmod +x "$GODOT_BIN"
+          git clone --depth 1 https://github.com/kayquer/kit-cidade-lowpoly.git /tmp/alter-city-assets
+          mkdir -p godot/assets/models
+          cp -R /tmp/alter-city-assets/models/. godot/assets/models/
+          if [ -f /tmp/alter-city-assets/LICENSE ]; then cp /tmp/alter-city-assets/LICENSE godot/assets/models/ASSET-LICENSE.txt; fi
+          "$GODOT_BIN" --headless --editor --path godot --import --quit
+          mkdir -p app/src/main/assets
+          cp godot/project.godot app/src/main/assets/project.godot
+          cp -R godot/scenes godot/scripts godot/assets app/src/main/assets/
+          cp -R godot/.godot app/src/main/assets/.godot
+          echo "Embedded Godot project prepared with $(find godot/assets/models -name '*.glb' | wc -l) CC0 city models."
+
       - name: Grant Gradle wrapper permission
         run: chmod +x ./gradlew
 
