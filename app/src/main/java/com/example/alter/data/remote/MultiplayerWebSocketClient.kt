@@ -6,6 +6,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -16,6 +18,8 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+
+data class IncomingWorldMutation(val kind: String, val cardId: String, val actorName: String, val scope: String = "region")
 
 enum class MultiplayerConnectionState {
     OFFLINE_LOCAL, CONNECTING, CONNECTED, RECONNECTING, ERROR
@@ -41,6 +45,9 @@ class MultiplayerWebSocketClient(private val scope: CoroutineScope) {
 
     private val _peers = MutableStateFlow<Map<String, PeerPlayer>>(emptyMap())
     val peers: StateFlow<Map<String, PeerPlayer>> = _peers.asStateFlow()
+
+    private val _worldMutations = MutableSharedFlow<IncomingWorldMutation>(extraBufferCapacity = 64)
+    val worldMutations: SharedFlow<IncomingWorldMutation> = _worldMutations.asSharedFlow()
 
     private val _serverLog = MutableStateFlow("Offline local sandbox — connect a custom multiplayer server under Settings > Advanced.")
     val serverLog: StateFlow<String> = _serverLog.asStateFlow()
@@ -99,6 +106,26 @@ class MultiplayerWebSocketClient(private val scope: CoroutineScope) {
                             val pid = json.getString("playerId")
                             _peers.value = _peers.value - pid
                         }
+                        "world_snapshot" -> {
+                            val cards = json.optJSONArray("activeCards")
+                            if (cards != null) for (i in 0 until cards.length()) {
+                                val item = cards.optJSONObject(i) ?: continue
+                                _worldMutations.tryEmit(IncomingWorldMutation(
+                                    "card_activate", item.optString("cardId"),
+                                    item.optString("actorName", "Another player"),
+                                    item.optString("scope", "region")
+                                ))
+                            }
+                        }
+                        "world_mutation" -> {
+                            val mutation = json.optJSONObject("mutation") ?: JSONObject()
+                            _worldMutations.tryEmit(IncomingWorldMutation(
+                                mutation.optString("kind"),
+                                mutation.optString("cardId", mutation.optString("summary")),
+                                json.optString("actorName", "Another player"),
+                                mutation.optString("scope", "region")
+                            ))
+                        }
                         "error" -> {
                             _serverLog.value = "Server notice: ${json.optString("code")}"
                         }
@@ -146,12 +173,22 @@ class MultiplayerWebSocketClient(private val scope: CoroutineScope) {
         ws.send(packet.toString())
     }
 
-    fun sendWorldMutation(kind: String, payloadSummary: String) {
+    fun sendWorldMutation(
+        kind: String,
+        payloadSummary: String,
+        scope: String = "region",
+        durationSeconds: Int = 60
+    ) {
         val ws = webSocket ?: return
         if (_connectionState.value != MultiplayerConnectionState.CONNECTED) return
         val packet = JSONObject()
             .put("type", "world_mutation")
-            .put("mutation", JSONObject().put("kind", kind).put("summary", payloadSummary))
+            .put("mutation", JSONObject()
+                .put("kind", kind)
+                .put("summary", payloadSummary)
+                .put("cardId", payloadSummary)
+                .put("scope", scope)
+                .put("durationSeconds", durationSeconds.coerceIn(1, 86400)))
         ws.send(packet.toString())
     }
 
