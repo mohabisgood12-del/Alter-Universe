@@ -46,8 +46,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawLine
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.alter.engine.world.CityTrafficSystem
 import com.example.alter.engine.world.SeedWorldData
 import com.example.alter.ui.theme.AlterAmber
 import com.example.alter.ui.theme.AlterAuroraBackdrop
@@ -264,6 +266,16 @@ fun WorldMapScreen(state: AlterUiState, vm: AlterViewModel) {
                                 val cx = size.width * 0.5f
                                 val cy = size.height * 0.5f
                                 val scale = 0.45f
+
+                                // Downtown road network, drawn at the same world coordinates as the live city.
+                                for (avenue in CityTrafficSystem.avenueCoords) {
+                                    val x = cx + avenue * scale
+                                    val y = cy + avenue * scale
+                                    drawLine(Color.White.copy(alpha = 0.16f), Offset(x, cy - 148f * scale), Offset(x, cy + 148f * scale), strokeWidth = 2f)
+                                    drawLine(Color.White.copy(alpha = 0.16f), Offset(cx - 148f * scale, y), Offset(cx + 148f * scale, y), strokeWidth = 2f)
+                                }
+                                drawCircle(AlterAmber, radius = 5f, center = Offset(cx + 126f * scale, cy - 54f * scale))
+                                drawCircle(AlterViolet, radius = 5f, center = Offset(cx - 126f * scale, cy + 54f * scale))
 
                                 for (c in SeedWorldData.continents) {
                                     val x = cx + c.centerX * scale
