@@ -4,6 +4,16 @@ const CITY_SPACING := 62.0
 const CITY_RADIUS := 5
 const TARGET_FPS := 40
 const MODEL_ROOT := "res://assets/models/"
+const MODEL_PATHS := [
+	"residencial/casa_simples.glb", "residencial/casa_sobrado.glb",
+	"residencial/casas_geminadas.glb", "residencial/predio_apartamentos.glb",
+	"residencial/predio_alto.glb", "comercial/loja_esquina.glb",
+	"comercial/mercado.glb", "comercial/restaurante.glb", "comercial/hotel.glb",
+	"comercial/shopping.glb", "publicos/hospital.glb", "publicos/policia.glb",
+	"publicos/prefeitura.glb", "publicos/universidade.glb",
+	"industrial/oficina.glb", "industrial/galpao.glb", "industrial/porto.glb",
+	"vegetacao/ipe_amarelo.glb", "veiculos/carro.glb", "veiculos/taxi.glb"
+]
 
 var player: CharacterBody3D
 var camera: Camera3D
@@ -11,6 +21,7 @@ var speed_label: Label
 var fps_label: Label
 var status_label: Label
 var traffic: Array[Node3D] = []
+var model_cache: Dictionary = {}
 var pedestrians: Array[Node3D] = []
 var fps_sample_time := 0.0
 var fps_samples := 0
@@ -22,7 +33,8 @@ func _ready() -> void:
 	_configure_input()
 	Engine.max_fps = TARGET_FPS
 	_build_environment()
-	_build_city()
+	await _preload_models()
+	await _build_city()
 	_build_player()
 	_build_traffic()
 	_build_pedestrians()
@@ -45,6 +57,23 @@ func _bind_key(action: String, keycode: Key) -> void:
 	var event := InputEventKey.new()
 	event.keycode = keycode
 	InputMap.action_add_event(action, event)
+
+func _preload_models() -> void:
+	# Start all GLB reads on worker threads so Android's main thread stays responsive.
+	for relative_path in MODEL_PATHS:
+		var full_path := MODEL_ROOT + relative_path
+		if ResourceLoader.exists(full_path):
+			ResourceLoader.load_threaded_request(full_path)
+	for relative_path in MODEL_PATHS:
+		var full_path := MODEL_ROOT + relative_path
+		if not ResourceLoader.exists(full_path):
+			continue
+		var status := ResourceLoader.load_threaded_get_status(full_path)
+		while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await get_tree().process_frame
+			status = ResourceLoader.load_threaded_get_status(full_path)
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			model_cache[relative_path] = ResourceLoader.load_threaded_get(full_path)
 
 func _process(delta: float) -> void:
 	_update_traffic(delta)
@@ -91,6 +120,7 @@ func _build_environment() -> void:
 	add_child(sun)
 
 func _build_city() -> void:
+	var placement_count := 0
 	_add_box("Ground", Vector3(0, -0.7, 0), Vector3(760, 1, 760), Color(0.18, 0.28, 0.2), true)
 	# Long static road ribbons avoid per-frame mesh generation.
 	for i in range(-CITY_RADIUS, CITY_RADIUS + 1):
@@ -134,6 +164,9 @@ func _build_city() -> void:
 			building.rotation.y = rng.randf_range(0.0, TAU)
 			building.scale = Vector3.ONE * rng.randf_range(4.0, 6.5)
 			add_child(building)
+			placement_count += 1
+			if placement_count % 6 == 0:
+				await get_tree().process_frame
 
 	_spawn_landmark("publicos/prefeitura.glb", Vector3(0, 0, -CITY_SPACING * 2.0), 7.0)
 	_spawn_landmark("publicos/hospital.glb", Vector3(CITY_SPACING * 2.0, 0, 0), 6.0)
@@ -150,6 +183,9 @@ func _build_city() -> void:
 		instance.position = Vector3(randf_range(-330, 330), 0, randf_range(-330, 330))
 		instance.scale = Vector3.ONE * randf_range(2.0, 3.2)
 		add_child(instance)
+		placement_count += 1
+		if placement_count % 6 == 0:
+			await get_tree().process_frame
 
 func _spawn_landmark(path: String, at: Vector3, size: float) -> void:
 	var packed := _load_model(path)
@@ -370,7 +406,4 @@ func _add_box(label: String, at: Vector3, dimensions: Vector3, color: Color, col
 	add_child(root)
 
 func _load_model(relative_path: String) -> PackedScene:
-	var path := MODEL_ROOT + relative_path
-	if not ResourceLoader.exists(path):
-		return null
-	return load(path) as PackedScene
+	return model_cache.get(relative_path) as PackedScene
