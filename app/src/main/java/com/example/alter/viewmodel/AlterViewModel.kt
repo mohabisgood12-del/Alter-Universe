@@ -1038,6 +1038,35 @@ class AlterViewModel @JvmOverloads constructor(
         driveVehicleById(nearest.id)
     }
 
+    fun repairDrivenVehicle() {
+        val st = _uiState.value
+        val vehicleId = st.drivenVehicleId
+        if (vehicleId == null) {
+            _uiState.value = st.copy(hudBannerMessage = "Enter a vehicle before requesting repairs.")
+            return
+        }
+        val car = st.vehicles.firstOrNull { it.id == vehicleId } ?: return
+        if (car.damage <= 0.01f) {
+            _uiState.value = st.copy(hudBannerMessage = "This vehicle is already in good condition.")
+            return
+        }
+        val repairCost = 250
+        if (st.cashBalance < repairCost) {
+            _uiState.value = st.copy(hudBannerMessage = "Repairs cost $repairCost. Earn more cash first.")
+            return
+        }
+        val repairedVehicles = st.vehicles.map { vehicle ->
+            if (vehicle.id == vehicleId) vehicle.copy(damage = 0f, collisionCooldownSeconds = 0f) else vehicle
+        }
+        val nextBalance = st.cashBalance - repairCost
+        _uiState.value = st.copy(
+            vehicles = repairedVehicles,
+            cashBalance = nextBalance,
+            hudBannerMessage = "Vehicle repaired. -$repairCost • Balance: $nextBalance"
+        )
+        cityProgressPrefs.edit().putInt("cash_balance", nextBalance).apply()
+    }
+
     private fun driveVehicleById(vehicleId: String) {
         val st = _uiState.value
         val car = st.vehicles.firstOrNull { it.id == vehicleId } ?: return
