@@ -222,6 +222,7 @@ class AlterViewModel @JvmOverloads constructor(
     private val vault = SecureVaultManager(application)
     private val wsClient = MultiplayerWebSocketClient(viewModelScope)
     private val sfx = SoundAndHapticsEngine(application)
+    private val cityProgressPrefs = application.getSharedPreferences("alter_city_progress", 0)
     private val billingManager = AlterBillingManager(application) { productId, token, orderId, purchaseState ->
         submitPlayBillingVerification(productId, token, orderId, purchaseState)
     }
@@ -231,7 +232,10 @@ class AlterViewModel @JvmOverloads constructor(
             isSignedIn = !boundUserId.isNullOrBlank(),
             userId = boundUserId.orEmpty(),
             userEmail = boundEmail,
-            username = boundUsername.ifBlank { boundEmail.substringBefore("@").ifBlank { "Architect" } }
+            username = boundUsername.ifBlank { boundEmail.substringBefore("@").ifBlank { "Architect" } },
+            cashBalance = cityProgressPrefs.getInt("cash_balance", 2500).coerceAtLeast(0),
+            completedCityJobs = cityProgressPrefs.getString("completed_jobs", "")
+                .orEmpty().split(",").filter { it.isNotBlank() }.toSet()
         )
     )
     val uiState: StateFlow<AlterUiState> = _uiState.asStateFlow()
@@ -830,12 +834,17 @@ class AlterViewModel @JvmOverloads constructor(
                     val activeJob = _uiState.value.activeCityJob
                     if (activeJob != null && (pPos - activeJob.destination).length() < 12f) {
                         val newBalance = _uiState.value.cashBalance + activeJob.reward
+                        val completedJobs = _uiState.value.completedCityJobs + activeJob.id
                         _uiState.value = _uiState.value.copy(
                             activeCityJob = null,
                             cashBalance = newBalance,
-                            completedCityJobs = _uiState.value.completedCityJobs + activeJob.id,
+                            completedCityJobs = completedJobs,
                             hudBannerMessage = "JOB COMPLETE: ${activeJob.title}. +${activeJob.reward} • Balance: $newBalance"
                         )
+                        cityProgressPrefs.edit()
+                            .putInt("cash_balance", newBalance)
+                            .putString("completed_jobs", completedJobs.sorted().joinToString(","))
+                            .apply()
                     }
 
                     val now = System.currentTimeMillis()
@@ -1059,7 +1068,10 @@ class AlterViewModel @JvmOverloads constructor(
         val jobs = listOf(
             CityJobState("harbor_delivery", "Harbor Delivery", "Harbor Terminal", Vec3(126f, 1f, -54f), 350),
             CityJobState("stadium_supply", "Stadium Supply Run", "Aether Stadium", Vec3(-126f, 1f, 54f), 450),
-            CityJobState("university_express", "University Express", "University Heights", Vec3(90f, 1f, 90f), 300)
+            CityJobState("university_express", "University Express", "University Heights", Vec3(90f, 1f, 90f), 300),
+            CityJobState("city_hall_documents", "Civic Documents", "Aether City Hall", Vec3(126f, 1f, 18f), 400),
+            CityJobState("old_quarter_parcel", "Old Quarter Parcel", "Old Quarter", Vec3(-90f, 1f, -90f), 325),
+            CityJobState("neon_mile_pickup", "Night Shift Pickup", "Neon Mile", Vec3(54f, 1f, 54f), 375)
         )
         val next = jobs.firstOrNull { it.id !in st.completedCityJobs } ?: jobs.first()
         _uiState.value = st.copy(
