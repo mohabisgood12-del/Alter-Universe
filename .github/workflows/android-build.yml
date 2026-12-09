@@ -30,9 +30,21 @@ jobs:
       - name: Grant Gradle wrapper permission
         run: chmod +x ./gradlew
 
-      - name: Create CI debug signing key
+      - name: Restore stable CI debug signing key
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: alter-universe-ci-debug-keystore-v1
+
+      - name: Create or reuse CI debug signing key
         run: |
-          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          else
+            echo "Reusing the stable CI debug signing key."
+          fi
+          echo "Firebase Android OAuth certificate fingerprints:"
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E 'SHA1:|SHA256:'
 
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
