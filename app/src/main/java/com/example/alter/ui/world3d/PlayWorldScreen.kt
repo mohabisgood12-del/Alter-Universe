@@ -337,6 +337,15 @@ fun PlayWorldScreen(
 
             // Secondary Status Pills Row: Traffic Signal + Multiplayer Realm
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(
+                    onClick = { vm.startCityDeliveryJob() },
+                    enabled = state.activeCityJob == null,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    modifier = Modifier.testTag("hud_start_city_job")
+                ) {
+                    Text(if (state.activeCityJob == null) "Start Job" else "Job Active")
+                }
+                Text("Cash ${state.cashBalance}", color = AlterAmber, style = MaterialTheme.typography.labelMedium)
                 nearestLight?.let { tl ->
                     val sigLabel = when (tl.phase) {
                         SignalPhase.NS_GREEN -> "NS GREEN"
@@ -375,6 +384,23 @@ fun PlayWorldScreen(
                     MultiplayerConnectionState.CONNECTING -> "Syncing..."
                     else -> "Solo Realm"
                 }
+                state.activeCityJob?.let { job ->
+                    AlterGlassSurface(
+                        hazeState = hazeState,
+                        cornerRadius = 10.dp,
+                        borderColor = AlterAmber.copy(alpha = 0.55f),
+                        fallbackColor = Color.Black.copy(alpha = 0.62f)
+                    ) {
+                        Text(
+                            "JOB: ${job.title} → ${job.destinationName}",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AlterAmber,
+                            maxLines = 1
+                        )
+                    }
+                }
+
                 AlterGlassSurface(
                     hazeState = hazeState,
                     cornerRadius = 10.dp,
