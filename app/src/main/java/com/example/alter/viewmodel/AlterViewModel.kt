@@ -137,6 +137,8 @@ data class AlterUiState(
     val cashBalance: Int = 2500,
     val activeCityJob: CityJobState? = null,
     val completedCityJobs: Set<String> = emptySet(),
+    val wantedLevel: Int = 0,
+    val wantedHeat: Float = 0f,
     val activeNpcDialogue: NpcDialogue? = null,
     val activeCards: List<RealityCard> = emptyList(),
     val unlockedCardIds: Set<String> = RealityCardCatalog.starterUnlockedIds,
@@ -253,6 +255,7 @@ class AlterViewModel @JvmOverloads constructor(
     private var lastNoteSpamMs = 0L
     private var lastAutosaveMs = System.currentTimeMillis()
     private var lastPortalTravelMs = 0L
+    private var lastCrimeAtMs = 0L
 
     init {
         loadPersistedState()
@@ -724,6 +727,45 @@ class AlterViewModel @JvmOverloads constructor(
                         dt = dt
                     )
 
+                    val nowForCrime = System.currentTimeMillis()
+                    val drivenCarForCrime = nextVehicles.firstOrNull { it.isDrivenByPlayer }
+                    val causedTrafficCrime = drivenCarForCrime != null &&
+                        drivenCarForCrime.speed > 7.5f &&
+                        nextCitizens.any { (it.position - drivenCarForCrime.position).length() < 3.8f } &&
+                        nowForCrime - lastCrimeAtMs > 2500L
+                    var nextWantedHeat = st.wantedHeat
+                    if (causedTrafficCrime) {
+                        lastCrimeAtMs = nowForCrime
+                        nextWantedHeat = (nextWantedHeat + 28f).coerceAtMost(100f)
+                    } else if (nextWantedHeat > 0f && nowForCrime - lastCrimeAtMs > 9000L) {
+                        nextWantedHeat = (nextWantedHeat - dt * 1.25f).coerceAtLeast(0f)
+                    }
+                    val nextWantedLevel = when {
+                        nextWantedHeat >= 80f -> 4
+                        nextWantedHeat >= 55f -> 3
+                        nextWantedHeat >= 30f -> 2
+                        nextWantedHeat > 0f -> 1
+                        else -> 0
+                    }
+                    val activePursuitCars = nextVehicles.filter { it.isPursuitUnit }.take(nextWantedLevel.coerceAtMost(3))
+                    val pursuitCarsToAdd = (activePursuitCars.size until nextWantedLevel.coerceAtMost(3)).map { index ->
+                        val behindAngle = Math.toRadians((syncedPlayerYaw(st.player.yawDegrees, syncedPlayer.yawDegrees) + 180f).toDouble())
+                        val spawnX = (syncedPlayer.position.x + kotlin.math.sin(behindAngle).toFloat() * (24f + index * 9f)).coerceIn(-150f, 150f)
+                        val spawnZ = (syncedPlayer.position.z + kotlin.math.cos(behindAngle).toFloat() * (24f + index * 9f)).coerceIn(-150f, 150f)
+                        TrafficVehicle(
+                            id = "police_pursuit_$index",
+                            kind = com.example.alter.engine.world.VehicleKind.POLICE_CRUISER,
+                            axis = com.example.alter.engine.world.RoadAxis.NORTH_SOUTH,
+                            laneCoord = spawnX,
+                            direction = 1f,
+                            position = Vec3(spawnX, terrainAt(spawnX, spawnZ) + 0.7f, spawnZ),
+                            speed = 0f,
+                            maxSpeed = 15f + nextWantedLevel * 1.4f,
+                            isPursuitUnit = true
+                        )
+                    }
+                    val nextWantedVehicles = nextVehicles.filterNot { it.isPursuitUnit } + activePursuitCars + pursuitCarsToAdd
+
                     val syncedPlayer = st.drivenVehicleId?.let { vid ->
                         val car = nextVehicles.firstOrNull { it.id == vid }
                         if (car != null) {
@@ -767,8 +809,10 @@ class AlterViewModel @JvmOverloads constructor(
                         bodies = cappedBodies,
                         player = syncedPlayer,
                         trafficLights = nextLights,
-                        vehicles = nextVehicles,
+                        vehicles = nextWantedVehicles,
                         citizens = nextCitizens,
+                        wantedHeat = nextWantedHeat,
+                        wantedLevel = nextWantedLevel,
                         streamedChunks = chunks,
                         discoveries = updatedDiscoveries,
                         nearbyNotes = nearby,
