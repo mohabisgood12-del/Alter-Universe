@@ -1462,6 +1462,13 @@ class AlterViewModel @JvmOverloads constructor(
             physicsEnv = env,
             hudBannerMessage = "Restored baseline world laws"
         )
+        if (st.activeWhatIfExperiment == null) {
+            st.activeCards.forEach { card ->
+                wsClient.sendWorldMutation("card_deactivate", card.id, card.scope.name.lowercase(), 1)
+                recordWorldEvent("CARD_DEACTIVATED", "Restored baseline by deactivating ${card.name}")
+            }
+        }
+        persistActiveStateAsync()
     }
 
     fun combineAndSaveCards(cards: List<RealityCard>, name: String): String {
