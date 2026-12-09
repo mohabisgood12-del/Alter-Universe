@@ -150,7 +150,7 @@ fun MainMenuScreen(
                             modifier = Modifier.border(1.dp, AlterCyan.copy(alpha = 0.35f), RoundedCornerShape(50))
                         ) {
                             Text(
-                                text = "PRIME UNIVERSE • LIVE REALM",
+                                text = if (state.isSignedIn) "CLOUD PROFILE • SYNC ENABLED" else "LOCAL SESSION • GUEST MODE",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AlterCyan,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -307,6 +307,41 @@ fun MainMenuScreen(
                             "Reality Cards • Living City • Shared Physics Universe",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color(0xFFE2E8F0)
+                        )
+                    }
+                }
+            }
+
+            // Clear session and save-state feedback.
+            item {
+                AlterGlassSurface(
+                    hazeState = hazeState,
+                    cornerRadius = 16.dp,
+                    borderColor = if (state.isSignedIn) AlterEmerald.copy(alpha = 0.42f) else AlterAmber.copy(alpha = 0.42f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (state.isSignedIn) "CLOUD PROFILE ACTIVE" else "GUEST MODE ACTIVE",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (state.isSignedIn) AlterEmerald else AlterAmber
+                            )
+                            Text(
+                                if (state.isSignedIn) "Your account can sync supported progress." else "Progress is stored on this device. Sign-in is optional.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AlterTextSecondary
+                            )
+                        }
+                        Icon(
+                            if (state.isSignedIn) Icons.Rounded.VerifiedUser else Icons.Rounded.AccountCircle,
+                            contentDescription = null,
+                            tint = if (state.isSignedIn) AlterEmerald else AlterAmber,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
