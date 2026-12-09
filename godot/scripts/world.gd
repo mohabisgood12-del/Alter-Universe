@@ -65,7 +65,7 @@ func _preload_models() -> void:
 		if ResourceLoader.exists(full_path):
 			ResourceLoader.load_threaded_request(full_path)
 	for relative_path in MODEL_PATHS:
-		var full_path := MODEL_ROOT + relative_path
+		var full_path: String = str(MODEL_ROOT) + str(relative_path)
 		if not ResourceLoader.exists(full_path):
 			continue
 		var status := ResourceLoader.load_threaded_get_status(full_path)
