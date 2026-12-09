@@ -50,12 +50,12 @@ object WorldGenerator {
         // Keep the downtown city grid [-78..78] level for streets, intersections, cars, and buildings,
         // blending smoothly into procedural hills and surrounding biomes beyond +-96m.
         val maxAxis = kotlin.math.max(abs(x), abs(z))
-        val cityBlend = ((maxAxis - 78f) / 18f).coerceIn(0f, 1f)
+        val cityBlend = ((maxAxis - 150f) / 30f).coerceIn(0f, 1f)
         var base = (gentle + ridge + detail) * cityBlend
 
         // Ocean depression on eastern sector outside the city
-        if (x > 88f) {
-            base -= ((x - 88f) * 0.08f).coerceAtMost(3.5f)
+        if (x > 165f) {
+            base -= ((x - 165f) * 0.08f).coerceAtMost(3.5f)
         }
 
         for (d in deltas) {
