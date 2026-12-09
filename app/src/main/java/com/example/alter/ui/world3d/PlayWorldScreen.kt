@@ -435,6 +435,32 @@ fun PlayWorldScreen(
                 }
             }
 
+            if (drivenCar != null) {
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val condition = ((1f - drivenCar.damage.coerceIn(0f, 1f)) * 100f).roundToInt()
+                    Text(
+                        "VEHICLE CONDITION  $condition%",
+                        color = if (condition < 35) AlterCrimson else if (condition < 70) AlterAmber else AlterEmerald,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (drivenCar.damage > 0.01f) {
+                        OutlinedButton(
+                            onClick = { vm.repairDrivenVehicle() },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("hud_repair_vehicle")
+                        ) {
+                            Text("Repair $250")
+                        }
+                    }
+                }
+            }
+
             // What-If Isolation Pill Banner
             if (state.activeWhatIfExperiment != null) {
                 Spacer(Modifier.height(6.dp))
