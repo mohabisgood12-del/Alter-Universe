@@ -622,7 +622,7 @@ class AlterViewModel @JvmOverloads constructor(
 
     private fun startSimulationLoop() {
         simulationLoopJob?.cancel()
-        simulationLoopJob = viewModelScope.launch(Dispatchers.Default) {
+        simulationLoopJob = viewModelScope.launch {
             var elapsed = 0f
             var cachedChunkCenter: ChunkCoord? = null
             var cachedChunkSeed: Long? = null
