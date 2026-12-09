@@ -44,7 +44,8 @@ data class TrafficVehicle(
     val speed: Float = 9.0f,
     val maxSpeed: Float = 11.5f,
     val yawDegrees: Float = 0f,
-    val isDrivenByPlayer: Boolean = false
+    val isDrivenByPlayer: Boolean = false,
+    val isPursuitUnit: Boolean = false
 )
 
 enum class CitizenRole(val label: String, val shirtColorHex: Long) {
@@ -246,6 +247,29 @@ object CityTrafficSystem {
         val lowGravOrFlipped = env.gravity.y > -4.5f
 
         return vehicles.mapIndexed { idx, car ->
+            if (car.isPursuitUnit) {
+                val dx = playerPos.x - car.position.x
+                val dz = playerPos.z - car.position.z
+                val distance = kotlin.math.sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
+                val desiredYaw = Math.toDegrees(kotlin.math.atan2(dx.toDouble(), dz.toDouble())).toFloat()
+                val yawDelta = ((desiredYaw - car.yawDegrees + 540f) % 360f) - 180f
+                val nextYaw = car.yawDegrees + yawDelta.coerceIn(-125f * simDt, 125f * simDt)
+                val speedTarget = if (distance < 4.5f) 0f else car.maxSpeed
+                val nextSpeed = if (car.speed < speedTarget) min(speedTarget, car.speed + 9f * simDt)
+                    else max(speedTarget, car.speed - 13f * simDt)
+                val yawRad = Math.toRadians(nextYaw.toDouble())
+                val vx = sin(yawRad).toFloat() * nextSpeed
+                val vz = cos(yawRad).toFloat() * nextSpeed
+                val nx = (car.position.x + vx * simDt).coerceIn(-158f, 158f)
+                val nz = (car.position.z + vz * simDt).coerceIn(-158f, 158f)
+                val groundY = terrainHeightAt(nx, nz) + car.kind.height * 0.5f
+                return@mapIndexed car.copy(
+                    position = Vec3(nx, groundY, nz),
+                    velocity = Vec3(vx, 0f, vz),
+                    speed = nextSpeed,
+                    yawDegrees = (nextYaw + 360f) % 360f
+                )
+            }
             if (car.isDrivenByPlayer) {
                 val steerSign = if (moveStickZ < -0.08f) -1f else 1f
                 val throttleFactor = (0.4f + 0.6f * abs(moveStickZ)).coerceIn(0.4f, 1f)
