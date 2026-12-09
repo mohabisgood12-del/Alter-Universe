@@ -108,8 +108,14 @@ fun attemptAutoSignIn(
             val cred = credentialManager.getCredential(context, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onAuthSuccess()
+                val result = Firebase.auth.signInWithCredential(
+                    GoogleAuthProvider.getCredential(token, null)
+                ).await()
+                if (result.user != null) {
+                    onAuthSuccess()
+                } else {
+                    onAuthError("Google returned no authenticated account. Try again.")
+                }
             } else {
                 onUnauthenticated()
             }
@@ -187,7 +193,9 @@ fun signOutFromAlter(
 
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: () -> Unit,
+    onContinueAsGuest: () -> Unit = {},
+    googleSignInEnabled: Boolean = true
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -197,19 +205,23 @@ fun AuthScreen(
     var isSigningIn by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = {
-                isCheckingAuto = false
-                onAuthSuccess()
-            },
-            onUnauthenticated = {
-                isCheckingAuto = false
-            },
-            scope = scope
-        )
+    LaunchedEffect(googleSignInEnabled) {
+        if (googleSignInEnabled) {
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = {
+                    isCheckingAuto = false
+                    onAuthSuccess()
+                },
+                onUnauthenticated = {
+                    isCheckingAuto = false
+                },
+                scope = scope
+            )
+        } else {
+            isCheckingAuto = false
+        }
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "aurora")
@@ -374,7 +386,7 @@ fun AuthScreen(
                                 }
                             )
                         },
-                        enabled = !isSigningIn && !isCheckingAuto,
+                        enabled = googleSignInEnabled && !isSigningIn && !isCheckingAuto,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(0xFF00F0FF),
                             contentColor = Color(0xFF060916)
@@ -400,10 +412,36 @@ fun AuthScreen(
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                text = "Sign in with Google",
+                                text = if (googleSignInEnabled) "Continue with Google" else "Google sign-in unavailable",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                             )
                         }
+                    }
+
+                    Text(
+                        text = if (googleSignInEnabled) {
+                            "Cloud sync and multiplayer are optional. You can start locally first."
+                        } else {
+                            "Cloud sign-in is not configured in this build. Local play is still available."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF94A3B8),
+                        textAlign = TextAlign.Center
+                    )
+
+                    OutlinedButton(
+                        onClick = onContinueAsGuest,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .testTag("continue_as_guest_button")
+                    ) {
+                        Text(
+                            "SKIP SIGN-IN  •  PLAY AS GUEST",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White
+                        )
                     }
                 }
             }
