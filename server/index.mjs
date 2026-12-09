@@ -1,9 +1,9 @@
 import { WebSocketServer, WebSocket } from "ws";
 import { createServer } from "node:http";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 
 const port = Number(process.env.PORT || 8080);
-const sharedToken = process.env.REALM_SERVER_TOKEN || "";
+const supabaseJwtSecret = process.env.SUPABASE_JWT_SECRET || "";
 const httpServer = createServer((req, res) => {
   if (req.url === "/health") {
     res.writeHead(200, { "content-type": "application/json" });
@@ -28,6 +28,24 @@ function roomFor(worldId) {
 function broadcast(worldId, payload, except = null) {
   for (const [socket] of roomFor(worldId)) if (socket !== except) send(socket, payload);
 }
+function validAccessToken(token) {
+  // Supabase projects using the legacy HS256 JWT signing secret can be verified locally.
+  // Fail closed in production if no verifier is configured.
+  if (!supabaseJwtSecret) return process.env.NODE_ENV !== "production";
+  const parts = String(token || "").split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    if (header.alg !== "HS256" || !Number.isFinite(payload.exp) || payload.exp <= Date.now() / 1000) return false;
+    const expected = createHmac("sha256", supabaseJwtSecret).update(parts[0] + "." + parts[1]).digest();
+    const actual = Buffer.from(parts[2], "base64url");
+    return actual.length === expected.length && timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
+}
+
 function safeText(value, max = 32) {
   return String(value ?? "").replace(/[<>\u0000-\u001f]/g, "").slice(0, max) || "Player";
 }
@@ -42,7 +60,7 @@ wss.on("connection", (socket) => {
     if (!message || typeof message.type !== "string") return;
 
     if (message.type === "auth") {
-      if (sharedToken && message.token !== sharedToken) {
+      if (!validAccessToken(message.token)) {
         send(socket, { type: "error", code: "AUTH_REJECTED" });
         socket.close(1008, "Authentication rejected");
         return;
