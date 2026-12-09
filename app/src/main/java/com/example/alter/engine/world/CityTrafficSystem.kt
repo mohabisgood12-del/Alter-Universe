@@ -69,7 +69,9 @@ data class WorldCitizen(
     val patrolMin: Float = -52f,
     val patrolMax: Float = 52f,
     val isStaticNpc: Boolean = false,
-    val baseDialogue: String
+    val baseDialogue: String,
+    val routineClockSeconds: Float = 0f,
+    val routineOffsetSeconds: Float = (id.hashCode().ushr(1) % 38).toFloat()
 ) {
     fun contextualDialogue(env: PhysicsEnvironment): String {
         val active = env.activeCardEffects.joinToString().lowercase()
@@ -422,10 +424,21 @@ object CityTrafficSystem {
             var vz = c.velocity.z
             var dir = c.walkDir
 
+            val routineClock = (c.routineClockSeconds + simDt + c.routineOffsetSeconds) % 38f
+            val isTakingRoutinePause = routineClock in 27f..29.5f
+            val walkSpeed = when (c.role) {
+                CitizenRole.COURIER -> 2.8f
+                CitizenRole.OFFICER -> 2.25f
+                CitizenRole.PEDESTRIAN -> 2.1f
+                CitizenRole.BUILDER -> 1.8f
+                CitizenRole.SCIENTIST -> 1.7f
+                CitizenRole.MAYOR -> 1.5f
+            }
+
             if (!c.isStaticNpc && !lowGrav) {
-                val walkSpeed = 2.1f
-                // Pause at crosswalks if light is red for pedestrian axis
-                var canWalk = true
+                // Citizens follow different walking speeds and periodically pause,
+                // creating staggered daily-routine rhythms instead of a synchronized crowd.
+                var canWalk = !isTakingRoutinePause
                 for (tl in lights) {
                     val nearCrosswalk = if (c.walkAxis == RoadAxis.NORTH_SOUTH) {
                         abs(c.position.x - tl.x) < 8f && abs(c.position.z - tl.z) in 4.0f..6.5f
@@ -474,7 +487,8 @@ object CityTrafficSystem {
             c.copy(
                 position = Vec3(nx, ny, nz),
                 velocity = Vec3(vx, vy, vz),
-                walkDir = dir
+                walkDir = dir,
+                routineClockSeconds = (c.routineClockSeconds + simDt) % 3800f
             )
         }
     }
