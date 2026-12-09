@@ -737,11 +737,14 @@ class AlterViewModel @JvmOverloads constructor(
                     )
 
                     val nowForCrime = System.currentTimeMillis()
+                    val previousDrivenCar = st.drivenVehicleId?.let { id -> st.vehicles.firstOrNull { it.id == id } }
                     val drivenCarForCrime = nextVehicles.firstOrNull { it.isDrivenByPlayer }
-                    val causedTrafficCrime = drivenCarForCrime != null &&
-                        drivenCarForCrime.speed > 7.5f &&
-                        nextCitizens.any { (it.position - drivenCarForCrime.position).length() < 3.8f } &&
-                        nowForCrime - lastCrimeAtMs > 2500L
+                    val causedTrafficCrime = CityTrafficSystem.didVehicleStrikeCitizen(
+                        previousVehicle = previousDrivenCar,
+                        currentVehicle = drivenCarForCrime,
+                        previousCitizens = st.citizens,
+                        currentCitizens = nextCitizens
+                    ) && nowForCrime - lastCrimeAtMs > 2500L
                     var nextWantedHeat = st.wantedHeat
                     if (causedTrafficCrime) {
                         lastCrimeAtMs = nowForCrime
