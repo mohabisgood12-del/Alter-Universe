@@ -64,14 +64,14 @@ jobs:
 
       - name: Verify exported APK
         run: |
-          test -s godot/build/AlterUniverse.apk
-          file godot/build/AlterUniverse.apk
-          sha256sum godot/build/AlterUniverse.apk
+          test -s godot/build/Android/AlterUniverse.apk
+          file godot/build/Android/AlterUniverse.apk
+          sha256sum godot/build/Android/AlterUniverse.apk
 
       - name: Upload Godot Android APK
         uses: actions/upload-artifact@v4
         with:
           name: alter-universe-godot-android
-          path: godot/build/AlterUniverse.apk
+          path: godot/build/Android/AlterUniverse.apk
           if-no-files-found: error
           retention-days: 90
