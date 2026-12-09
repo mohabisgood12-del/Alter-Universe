@@ -120,25 +120,44 @@ object CityTrafficSystem {
     fun initialCityBuildings(): List<PhysicsBody> {
         val centers = listOf(-90f, -54f, -18f, 18f, 54f, 90f)
         val districts = listOf("Financial District", "Old Quarter", "Harbor Exchange", "Civic Center", "Neon Mile", "University Heights")
-        val blocks = buildList {
-            for ((row, z) in centers.withIndex()) for ((column, x) in centers.withIndex()) {
-                val hash = ((row * 37 + column * 19 + 11) * 7919) % 997
-                val height = 9f + (hash % 23) * 1.15f
-                val material = when ((row + column) % 5) {
-                    0 -> MaterialKind.TITANIUM
-                    1 -> MaterialKind.OBSIDIAN
-                    2 -> MaterialKind.ICE_GLASS
-                    3 -> MaterialKind.SOLAR_GOLD
-                    else -> MaterialKind.FERRO_METAL
+        val blocks = buildList<PhysicsBody> {
+            for ((row, z) in centers.withIndex()) {
+                for ((column, x) in centers.withIndex()) {
+                    val hash = ((row * 37 + column * 19 + 11) * 7919) % 997
+                    val height = 9f + (hash % 23) * 1.15f
+                    val material = when ((row + column) % 5) {
+                        0 -> MaterialKind.TITANIUM
+                        1 -> MaterialKind.OBSIDIAN
+                        2 -> MaterialKind.ICE_GLASS
+                        3 -> MaterialKind.SOLAR_GOLD
+                        else -> MaterialKind.FERRO_METAL
+                    }
+                    add(PhysicsBody(
+                        id = "city_block_${row}_${column}",
+                        label = "${districts[(row + column) % districts.size]} Tower ${row * 6 + column + 1}",
+                        shape = if (hash % 4 == 0) BodyShape.PILLAR else BodyShape.CUBE,
+                        material = material,
+                        position = Vec3(x, height * 0.5f, z),
+                        size = Vec3(10f + (hash % 5), height, 10f + ((hash / 7) % 5)),
+                        isStatic = true,
+                        glowColorHex = when ((row + column) % 4) {
+                            0 -> 0xFF1E293B
+                            1 -> 0xFF334155
+                            2 -> 0xFF0F172A
+                            else -> 0xFF164E63
+                        }
+                    ))
                 }
-                add(PhysicsBody(
-                    id = "city_block_${row}_${column}",
-                    label = "${districts[(row + column) % districts.size]} Tower ${row * 6 + column + 1}",
-                    shape = if (hash % 4 == 0) BodyShape.PILLAR else BodyShape.CUBE,
-                    material = material,
-                    position = Vec3(x, height * 0.5f, z),
-                    size = Vec3(10f + (hash % 5), height, 10f + ((hash / 7) % 5)),
-                  fun initialVehicles(): List<TrafficVehicle> {
+            }
+        }
+        return blocks + listOf(
+            PhysicsBody("bldg_city_hall", "Aether City Hall", BodyShape.PILLAR, MaterialKind.TITANIUM, Vec3(126f, 20f, 18f), size = Vec3(16f, 40f, 16f), isStatic = true, glowColorHex = 0xFF1E293B),
+            PhysicsBody("bldg_harbor_terminal", "Harbor Terminal", BodyShape.CUBE, MaterialKind.ICE_GLASS, Vec3(126f, 8f, -54f), size = Vec3(24f, 16f, 18f), isStatic = true, glowColorHex = 0xFF0E7490),
+            PhysicsBody("bldg_stadium", "Aether Stadium", BodyShape.CUBE, MaterialKind.OBSIDIAN, Vec3(-126f, 7f, 54f), size = Vec3(28f, 14f, 30f), isStatic = true, glowColorHex = 0xFF312E81)
+        )
+    }
+
+    fun initialVehicles(): List<TrafficVehicle> {
         val result = mutableListOf<TrafficVehicle>()
         val kinds = VehicleKind.entries
         avenueCoords.forEachIndexed { index, avenue ->
@@ -146,24 +165,21 @@ object CityTrafficSystem {
             val otherLane = -lane
             val a = kinds[index % kinds.size]
             val b = kinds[(index + 2) % kinds.size]
-            result += TrafficVehicle("city_car_ns_$index", a, RoadAxis.NORTH_SOUTH, avenue + lane,
-                if (index % 2 == 0) 1f else -1f,
-                Vec3(avenue + lane, a.height * 0.5f, if (index % 2 == 0) -132f else 132f),
-                maxSpeed = 9.5f + (index % 4) * 1.1f)
-            result += TrafficVehicle("city_car_ew_$index", b, RoadAxis.EAST_WEST, avenue + otherLane,
-                if (index % 2 == 0) -1f else 1f,
-                Vec3(if (index % 2 == 0) 132f else -132f, b.height * 0.5f, avenue + otherLane),
-                maxSpeed = 8.5f + (index % 5))
+            result += TrafficVehicle(
+                id = "city_car_ns_$index", kind = a, axis = RoadAxis.NORTH_SOUTH,
+                laneCoord = avenue + lane, direction = if (index % 2 == 0) 1f else -1f,
+                position = Vec3(avenue + lane, a.height * 0.5f, if (index % 2 == 0) -132f else 132f),
+                maxSpeed = 9.5f + (index % 4) * 1.1f
+            )
+            result += TrafficVehicle(
+                id = "city_car_ew_$index", kind = b, axis = RoadAxis.EAST_WEST,
+                laneCoord = avenue + otherLane, direction = if (index % 2 == 0) -1f else 1f,
+                position = Vec3(if (index % 2 == 0) 132f else -132f, b.height * 0.5f, avenue + otherLane),
+                maxSpeed = 8.5f + (index % 5)
+            )
         }
         return result
     }
- -2.0f, direction = -1f, position = Vec3(-2.0f, 0.7f, 42f), maxSpeed = 10.5f),
-        TrafficVehicle("car_police_1", VehicleKind.POLICE_CRUISER, RoadAxis.EAST_WEST, laneCoord = 2.0f, direction = -1f, position = Vec3(32f, 0.7f, 2.0f), maxSpeed = 12.5f),
-        TrafficVehicle("car_coupe_1", VehicleKind.SPORTS_COUPE, RoadAxis.EAST_WEST, laneCoord = -2.0f, direction = 1f, position = Vec3(-48f, 0.7f, -2.0f), maxSpeed = 13.5f),
-        TrafficVehicle("car_truck_1", VehicleKind.CARGO_TRUCK, RoadAxis.NORTH_SOUTH, laneCoord = 38.0f, direction = 1f, position = Vec3(38.0f, 1.1f, -22f), maxSpeed = 8.5f),
-        TrafficVehicle("car_sedan_2", VehicleKind.SEDAN, RoadAxis.EAST_WEST, laneCoord = -38.0f, direction = 1f, position = Vec3(-26f, 0.7f, -38.0f), maxSpeed = 10.0f),
-        TrafficVehicle("car_taxi_2", VehicleKind.CYBER_TAXI, RoadAxis.NORTH_SOUTH, laneCoord = -34.0f, direction = -1f, position = Vec3(-34.0f, 0.7f, 28f), maxSpeed = 11.2f)
-    )
 
     fun initialCitizens(): List<WorldCitizen> {
         val named = listOf(
@@ -176,7 +192,7 @@ object CityTrafficSystem {
             WorldCitizen("npc_aria", "Citizen Aria", CitizenRole.PEDESTRIAN, Vec3(-28f, 0.9f, 6.2f), walkAxis = RoadAxis.EAST_WEST, sidewalkCoord = 6.2f, walkDir = 1f, baseDialogue = "Waiting for the walk signal."),
             WorldCitizen("npc_nia", "Student Nia", CitizenRole.PEDESTRIAN, Vec3(42.2f, 0.9f, -12f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = 42.2f, walkDir = 1f, baseDialogue = "The harbor is a long walk from here.")
         )
-        val crowd = buildList {
+        val crowd = buildList<WorldCitizen> {
             for (i in 0 until 28) {
                 val avenue = avenueCoords[i % avenueCoords.size]
                 val axis = if (i % 2 == 0) RoadAxis.NORTH_SOUTH else RoadAxis.EAST_WEST
@@ -200,10 +216,6 @@ object CityTrafficSystem {
         }
         return named + crowd
     }
-tizen("npc_mateo", "Builder Mateo", CitizenRole.BUILDER, Vec3(22f, 0.9f, -6.2f), walkAxis = RoadAxis.EAST_WEST, sidewalkCoord = -6.2f, walkDir = -1f, baseDialogue = "Checking road foundations near the eastern district."),
-        WorldCitizen("npc_aria", "Citizen Aria", CitizenRole.PEDESTRIAN, Vec3(-28f, 0.9f, 6.2f), walkAxis = RoadAxis.EAST_WEST, sidewalkCoord = 6.2f, walkDir = 1f, baseDialogue = "Waiting for the walk signal before crossing."),
-        WorldCitizen("npc_nia", "Student Nia", CitizenRole.PEDESTRIAN, Vec3(42.2f, 0.9f, -12f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = 42.2f, walkDir = 1f, baseDialogue = "Studying real-time rigid-body physics in the plaza!")
-    )
 
     fun stepTrafficLights(lights: List<TrafficLightNode>, simTime: Float): List<TrafficLightNode> {
         return lights.map { tl ->
