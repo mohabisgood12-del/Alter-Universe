@@ -349,6 +349,10 @@ fun PlayWorldScreen(
                 if (state.wantedLevel > 0) {
                     Text("WANTED ${"★".repeat(state.wantedLevel)}", color = AlterCrimson, style = MaterialTheme.typography.labelMedium)
                 }
+                val panickingCitizens = state.citizens.count { it.fearLevel > 0.22f }
+                if (panickingCitizens > 0) {
+                    Text("CIVILIANS ALERT: $panickingCitizens", color = AlterAmber, style = MaterialTheme.typography.labelMedium)
+                }
                 nearestLight?.let { tl ->
                     val sigLabel = when (tl.phase) {
                         SignalPhase.NS_GREEN -> "NS GREEN"
