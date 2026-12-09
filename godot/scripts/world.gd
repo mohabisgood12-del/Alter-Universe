@@ -31,9 +31,13 @@ var fps_samples := 0
 var low_fps_time := 0.0
 var high_fps_time := 0.0
 var adaptive_scale := 0.8
+var hosted_world_id := "prime_alpha"
+var hosted_player_name := "Architect"
+var hosted_active_card_ids: PackedStringArray = []
 
 func _ready() -> void:
 	_configure_input()
+	_read_host_context()
 	Engine.max_fps = TARGET_FPS
 	_build_environment()
 	await _preload_models()
@@ -43,6 +47,16 @@ func _ready() -> void:
 	_build_pedestrians()
 	_build_hud()
 	_update_quality_label()
+
+func _read_host_context() -> void:
+	var bridge = Engine.get_singleton("AlterBridge")
+	if bridge == null:
+		return
+	hosted_world_id = str(bridge.getWorldId())
+	hosted_player_name = str(bridge.getPlayerName())
+	var card_ids := str(bridge.getActiveCardIds())
+	if not card_ids.is_empty():
+		hosted_active_card_ids = card_ids.split(",", false)
 
 func _configure_input() -> void:
 	_bind_key("accelerate", KEY_W)
@@ -88,7 +102,7 @@ func _physics_process(_delta: float) -> void:
 		return
 	var kmh := int(player.get_meta("speed", 0.0) * 3.6)
 	speed_label.text = "%03d KM/H" % kmh
-	status_label.text = "CITY FREE ROAM  |  %s" % ("CRUISING" if kmh > 2 else "PARKED")
+	status_label.text = "%s • %s • %d ACTIVE LAWS • %s" % [hosted_world_id, hosted_player_name, hosted_active_card_ids.size(), ("CRUISING" if kmh > 2 else "PARKED")]
 
 func _build_environment() -> void:
 	var world_env := WorldEnvironment.new()
