@@ -85,34 +85,41 @@ fun AlterAuthGateApp(initialDeepLinkWorldId: String? = null) {
             if (FirebaseApp.getApps(context).isEmpty()) {
                 FirebaseApp.initializeApp(context)
             }
-            true
+            FirebaseApp.getApps(context).isNotEmpty()
         }.getOrDefault(false)
     }
 
-    if (!firebaseAvailable) {
-        // Fallback only when FirebaseApp configuration is absent in isolated tests
-        AuthScreen(onAuthSuccess = {})
-        return
+    var currentUser by remember(context) {
+        mutableStateOf(runCatching { Firebase.auth.currentUser }.getOrNull())
+    }
+    val guestPrefs = remember(context) {
+        context.getSharedPreferences("alter_auth_preferences", android.content.Context.MODE_PRIVATE)
+    }
+    var guestMode by remember(context, firebaseAvailable) {
+        mutableStateOf(
+            guestPrefs.getBoolean("guest_mode", false) &&
+                runCatching { Firebase.auth.currentUser == null }.getOrDefault(true)
+        )
     }
 
-    var currentUser by remember { mutableStateOf<FirebaseUser?>(runCatching { Firebase.auth.currentUser }.getOrNull()) }
-
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    DisposableEffect(firebaseAvailable) {
+        if (!firebaseAvailable) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+                if (auth.currentUser != null) {
+                    guestMode = false
+                    guestPrefs.edit().putBoolean("guest_mode", false).apply()
+                }
+            }
+            Firebase.auth.addAuthStateListener(listener)
+            onDispose { Firebase.auth.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val activeUser = currentUser
-    if (activeUser == null) {
-        AuthScreen(
-            onAuthSuccess = {
-                currentUser = Firebase.auth.currentUser
-            }
-        )
-    } else {
+    if (activeUser != null) {
         val uid = activeUser.uid
         val app = context.applicationContext as Application
         key(uid) {
@@ -132,6 +139,41 @@ fun AlterAuthGateApp(initialDeepLinkWorldId: String? = null) {
             )
             AlterRootApp(initialDeepLinkWorldId = initialDeepLinkWorldId, vm = vm)
         }
+    } else if (guestMode) {
+        val app = context.applicationContext as Application
+        key("local-guest") {
+            val vm: AlterViewModel = viewModel(
+                key = "local-guest",
+                factory = viewModelFactory {
+                    initializer {
+                        AlterViewModel(
+                            application = app,
+                            boundUserId = null,
+                            boundEmail = "",
+                            boundUsername = "Guest",
+                            cloudRepo = null
+                        )
+                    }
+                }
+            )
+            AlterRootApp(initialDeepLinkWorldId = initialDeepLinkWorldId, vm = vm)
+        }
+    } else {
+        AuthScreen(
+            googleSignInEnabled = firebaseAvailable,
+            onAuthSuccess = {
+                val signedIn = runCatching { Firebase.auth.currentUser }.getOrNull()
+                if (signedIn != null) {
+                    currentUser = signedIn
+                    guestMode = false
+                    guestPrefs.edit().putBoolean("guest_mode", false).apply()
+                }
+            },
+            onContinueAsGuest = {
+                guestPrefs.edit().putBoolean("guest_mode", true).apply()
+                guestMode = true
+            }
+        )
     }
 }
 
