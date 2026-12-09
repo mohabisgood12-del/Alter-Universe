@@ -45,7 +45,9 @@ data class TrafficVehicle(
     val maxSpeed: Float = 11.5f,
     val yawDegrees: Float = 0f,
     val isDrivenByPlayer: Boolean = false,
-    val isPursuitUnit: Boolean = false
+    val isPursuitUnit: Boolean = false,
+    val damage: Float = 0f,
+    val collisionCooldownSeconds: Float = 0f
 )
 
 enum class CitizenRole(val label: String, val shirtColorHex: Long) {
@@ -278,17 +280,21 @@ object CityTrafficSystem {
             if (car.isDrivenByPlayer) {
                 val steerSign = if (moveStickZ < -0.08f) -1f else 1f
                 val throttleFactor = (0.4f + 0.6f * abs(moveStickZ)).coerceIn(0.4f, 1f)
-                val steerDelta = moveStickX * 105f * steerSign * throttleFactor * simDt
+                val steeringHealth = (1f - car.damage.coerceIn(0f, 1f) * 0.42f).coerceAtLeast(0.55f)
+                val steerDelta = moveStickX * 105f * steerSign * throttleFactor * steeringHealth * simDt
                 val nextYawDeg = ((car.yawDegrees + steerDelta) % 360f + 360f) % 360f
                 val yawRad = Math.toRadians(nextYawDeg.toDouble())
                 val fwdX = sin(yawRad).toFloat()
                 val fwdZ = cos(yawRad).toFloat()
-                val driveSpeed = moveStickZ * 18.5f
+                val driveSpeed = moveStickZ * 18.5f * (1f - car.damage.coerceIn(0f, 1f) * 0.45f)
                 var vx = fwdX * driveSpeed + env.wind.x * 0.1f
                 var vz = fwdZ * driveSpeed + env.wind.z * 0.1f
                 var nx = (car.position.x + vx * simDt).coerceIn(-160f, 160f)
                 var nz = (car.position.z + vz * simDt).coerceIn(-160f, 160f)
-                // Gentle bumper push against nearby AI vehicles
+                // A short impact cooldown prevents one sustained overlap from counting as many crashes.
+                var nextDamage = car.damage.coerceIn(0f, 1f)
+                var collisionCooldown = (car.collisionCooldownSeconds - simDt).coerceAtLeast(0f)
+                // Bumper response and persistent damage from meaningful impacts.
                 for (j in vehicles.indices) {
                     if (j == idx) continue
                     val other = vehicles[j]
@@ -302,6 +308,11 @@ object CityTrafficSystem {
                         nz += (dz / d) * push
                         vx *= 0.72f
                         vz *= 0.72f
+                        if (collisionCooldown <= 0f && abs(driveSpeed) > 4.5f) {
+                            val impactSpeed = (abs(driveSpeed) - other.speed * 0.25f).coerceAtLeast(0f)
+                            nextDamage = (nextDamage + impactSpeed / 42f).coerceAtMost(1f)
+                            collisionCooldown = 0.85f
+                        }
                     }
                 }
                 val groundY = terrainHeightAt(nx, nz) + car.kind.height * 0.5f
@@ -311,7 +322,9 @@ object CityTrafficSystem {
                     position = Vec3(nx, nextY, nz),
                     velocity = Vec3(vx, vy, vz),
                     speed = abs(driveSpeed),
-                    yawDegrees = nextYawDeg
+                    yawDegrees = nextYawDeg,
+                    damage = nextDamage,
+                    collisionCooldownSeconds = collisionCooldown
                 )
             }
 
