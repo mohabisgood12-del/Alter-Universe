@@ -156,7 +156,14 @@ fun AlterAuthGateApp(initialDeepLinkWorldId: String? = null) {
                     }
                 }
             )
-            AlterRootApp(initialDeepLinkWorldId = initialDeepLinkWorldId, vm = vm)
+            AlterRootApp(
+                initialDeepLinkWorldId = initialDeepLinkWorldId,
+                vm = vm,
+                onRequestSignIn = {
+                    guestPrefs.edit().putBoolean("guest_mode", false).apply()
+                    guestMode = false
+                }
+            )
         }
     } else {
         AuthScreen(
@@ -180,7 +187,8 @@ fun AlterAuthGateApp(initialDeepLinkWorldId: String? = null) {
 @Composable
 fun AlterRootApp(
     initialDeepLinkWorldId: String? = null,
-    vm: AlterViewModel = viewModel()
+    vm: AlterViewModel = viewModel(),
+    onRequestSignIn: () -> Unit = {}
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -205,7 +213,7 @@ fun AlterRootApp(
     }
 
     when (state.currentScreen) {
-        AppDestination.MAIN_MENU -> MainMenuScreen(state, vm)
+        AppDestination.MAIN_MENU -> MainMenuScreen(state, vm, onRequestSignIn)
         AppDestination.PLAY_WORLD -> PlayWorldScreen(state, vm)
         AppDestination.WORLD_SELECT -> WorldSelectionScreen(state, vm)
         AppDestination.CARD_INVENTORY -> CardsInventoryScreen(state, vm)
