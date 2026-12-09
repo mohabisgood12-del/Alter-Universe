@@ -93,7 +93,8 @@ import dev.chrisbanes.haze.hazeSource
 @Composable
 fun MainMenuScreen(
     state: AlterUiState,
-    vm: AlterViewModel
+    vm: AlterViewModel,
+    onRequestSignIn: () -> Unit = {}
 ) {
     var showAccountPanel by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -184,7 +185,7 @@ fun MainMenuScreen(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = if (state.isSignedIn) state.username else "Account",
+                                text = if (state.isSignedIn) state.username else "Guest",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = Color.White
                             )
@@ -209,7 +210,11 @@ fun MainMenuScreen(
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = AlterEmerald, modifier = Modifier.size(18.dp))
-                                Text("Architect Cloud Identity", style = MaterialTheme.typography.titleMedium, color = AlterCyan)
+                                Text(
+                                    if (state.isSignedIn) "Cloud Account" else "Local Guest Profile",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = AlterCyan
+                                )
                             }
                             Text(
                                 text = state.username,
@@ -228,6 +233,21 @@ fun MainMenuScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AlterTextSecondary
                             )
+                            if (!state.isSignedIn) {
+                                Text(
+                                    "Your worlds and progress stay on this device until you connect an account.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = AlterTextSecondary
+                                )
+                                OutlinedButton(
+                                    onClick = onRequestSignIn,
+                                    modifier = Modifier.fillMaxWidth().testTag("guest_sign_in_button")
+                                ) {
+                                    Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = AlterCyan, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Sign in to enable cloud sync", color = AlterCyan)
+                                }
+                            }
                             if (state.isSignedIn) {
                                 OutlinedButton(
                                     onClick = {
