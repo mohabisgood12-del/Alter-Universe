@@ -11,7 +11,7 @@ const supabase = SUPABASE_URL && SUPABASE_SERVICE_KEY
   : null;
 
 interface PlayerState {
-  id: string; username: string; worldId: string; worldDbId: string | null;
+  id: string; username: string; worldId: string; 
   x: number; y: number; z: number; yaw: number; lastUpdateMs: number;
   rateCount: number; ws: WebSocket;
 }
@@ -35,20 +35,13 @@ function broadcastWorld(origin: PlayerState, payload: unknown) {
     if (peer.id !== origin.id && peer.worldId === origin.worldId && peer.ws.readyState === WebSocket.OPEN) peer.ws.send(encoded);
   }
 }
-async function resolveWorldId(slug: string): Promise<string | null> {
-  if (!supabase) return null;
-  const bySlug = await supabase.from('worlds').select('id').eq('slug', slug).maybeSingle();
-  if (bySlug.data?.id) return String(bySlug.data.id);
-  const byId = await supabase.from('worlds').select('id').eq('id', slug).maybeSingle();
-  return byId.data?.id ? String(byId.data.id) : null;
-}
 async function sendWorldSnapshot(player: PlayerState) {
-  if (!supabase || !player.worldDbId) {
+  if (!supabase) {
     send(player.ws, { type: 'world_snapshot', activeCards: [] });
     return;
   }
-  const { data, error } = await supabase.from('world_events')
-    .select('event_type,new_state,created_at').eq('world_id', player.worldDbId)
+  const { data, error } = await supabase.from('multiplayer_world_events')
+    .select('event_type,new_state,created_at').eq('world_slug', player.worldId)
     .in('event_type', ['CARD_ACTIVATED', 'CARD_DEACTIVATED'])
     .order('created_at', { ascending: false }).limit(300);
   if (error || !data) {
@@ -86,7 +79,7 @@ wss.on('connection', (ws) => {
         const worldId = String(msg.worldId ?? 'prime_alpha').slice(0, 96);
         activePlayer = {
           id: data.user.id, username: String(profile?.username ?? 'Architect').slice(0, 24),
-          worldId, worldDbId: await resolveWorldId(worldId),
+          worldId,
           x: 0, y: 2, z: 0, yaw: 0, lastUpdateMs: Date.now(), rateCount: 0, ws
         };
         players.set(activePlayer.id, activePlayer);
@@ -115,11 +108,11 @@ wss.on('connection', (ws) => {
         const scope = ['local', 'region', 'world', 'object', 'player'].includes(String(mutation.scope)) ? String(mutation.scope) : 'region';
         const durationSeconds = Math.max(1, Math.min(86400, Number(mutation.durationSeconds) || 60));
         const state = { cardId, actorName: activePlayer.username, scope, expiresAt: kind === 'card_activate' ? now + durationSeconds * 1000 : 0 };
-        if (supabase && activePlayer.worldDbId) {
+        if (supabase) {
           const { error } = await supabase.from('world_events').insert({
-            world_id: activePlayer.worldDbId, actor_id: activePlayer.id,
+            world_slug: activePlayer.worldId, actor_id: activePlayer.id,
             event_type: kind === 'card_activate' ? 'CARD_ACTIVATED' : 'CARD_DEACTIVATED',
-            new_state: state, is_reversible: true
+            new_state: state
           });
           if (error) { send(ws, { type: 'error', code: 'WORLD_EVENT_SAVE_FAILED' }); return; }
         }
