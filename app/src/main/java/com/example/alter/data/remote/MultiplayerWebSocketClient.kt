@@ -20,7 +20,7 @@ import okhttp3.WebSocketListener
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-data class IncomingWorldMutation(val kind: String, val cardId: String, val actorName: String, val scope: String = "region")
+data class IncomingWorldMutation(val kind: String, val cardId: String, val actorName: String, val scope: String = "region", val expiresAtMs: Long = 0L)
 
 enum class MultiplayerConnectionState {
     OFFLINE_LOCAL, CONNECTING, CONNECTED, RECONNECTING, ERROR
@@ -114,7 +114,7 @@ class MultiplayerWebSocketClient(private val scope: CoroutineScope) {
                                 _worldMutations.tryEmit(IncomingWorldMutation(
                                     "card_activate", item.optString("cardId"),
                                     item.optString("actorName", "Another player"),
-                                    item.optString("scope", "region")
+                                    item.optString("scope", "region"), item.optLong("expiresAt", 0L)
                                 ))
                             }
                         }
@@ -124,7 +124,7 @@ class MultiplayerWebSocketClient(private val scope: CoroutineScope) {
                                 mutation.optString("kind"),
                                 mutation.optString("cardId", mutation.optString("summary")),
                                 json.optString("actorName", "Another player"),
-                                mutation.optString("scope", "region")
+                                mutation.optString("scope", "region"), mutation.optLong("expiresAt", 0L)
                             ))
                         }
                         "error" -> {
