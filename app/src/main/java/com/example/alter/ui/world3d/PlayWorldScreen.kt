@@ -1,5 +1,7 @@
 package com.example.alter.ui.world3d
 
+import android.content.Intent
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -87,10 +89,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.example.AlterGodotActivity
 import com.example.alter.data.remote.MultiplayerConnectionState
 import com.example.alter.engine.cards.RealityCardCatalog
 import com.example.alter.engine.physics.BodyShape
@@ -122,6 +126,7 @@ fun PlayWorldScreen(
     vm: AlterViewModel
 ) {
     BackHandler { vm.navigate(AppDestination.MAIN_MENU) }
+    val context = LocalContext.current
 
     val hazeState = remember { HazeState() }
     val hotbarCards = remember {
@@ -203,6 +208,22 @@ fun PlayWorldScreen(
                         modifier = Modifier.testTag("hud_back_menu_button")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Main Menu")
+                    }
+                    Button(
+                        onClick = {
+                            context.startActivity(
+                                Intent(context, AlterGodotActivity::class.java).apply {
+                                    putExtra(AlterGodotActivity.EXTRA_WORLD_ID, state.activeWorld.id)
+                                    putExtra(AlterGodotActivity.EXTRA_PLAYER_NAME, state.username)
+                                    putExtra(AlterGodotActivity.EXTRA_ACTIVE_CARD_IDS, state.activeCards.joinToString(",") { it.id })
+                                }
+                            )
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = AlterViolet.copy(alpha = 0.9f)),
+                        modifier = Modifier.testTag("hud_open_godot_button")
+                    ) {
+                        Text("GODOT 3D", maxLines = 1)
                     }
 
                     AlterGlassSurface(
