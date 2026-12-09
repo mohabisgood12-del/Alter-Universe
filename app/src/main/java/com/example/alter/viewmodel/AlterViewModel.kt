@@ -747,11 +747,13 @@ class AlterViewModel @JvmOverloads constructor(
                         nextWantedHeat > 0f -> 1
                         else -> 0
                     }
+                    val wantedTargetPosition = drivenCarForCrime?.position ?: stepResult.player.position
+                    val wantedTargetYaw = drivenCarForCrime?.yawDegrees ?: stepResult.player.yawDegrees
                     val activePursuitCars = nextVehicles.filter { it.isPursuitUnit }.take(nextWantedLevel.coerceAtMost(3))
                     val pursuitCarsToAdd = (activePursuitCars.size until nextWantedLevel.coerceAtMost(3)).map { index ->
-                        val behindAngle = Math.toRadians((syncedPlayerYaw(st.player.yawDegrees, syncedPlayer.yawDegrees) + 180f).toDouble())
-                        val spawnX = (syncedPlayer.position.x + kotlin.math.sin(behindAngle).toFloat() * (24f + index * 9f)).coerceIn(-150f, 150f)
-                        val spawnZ = (syncedPlayer.position.z + kotlin.math.cos(behindAngle).toFloat() * (24f + index * 9f)).coerceIn(-150f, 150f)
+                        val behindAngle = Math.toRadians((wantedTargetYaw + 180f).toDouble())
+                        val spawnX = (wantedTargetPosition.x + kotlin.math.sin(behindAngle).toFloat() * (24f + index * 9f)).coerceIn(-150f, 150f)
+                        val spawnZ = (wantedTargetPosition.z + kotlin.math.cos(behindAngle).toFloat() * (24f + index * 9f)).coerceIn(-150f, 150f)
                         TrafficVehicle(
                             id = "police_pursuit_$index",
                             kind = com.example.alter.engine.world.VehicleKind.POLICE_CRUISER,
