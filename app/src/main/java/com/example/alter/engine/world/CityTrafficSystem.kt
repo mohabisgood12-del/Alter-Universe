@@ -77,6 +77,8 @@ data class WorldCitizen(
     fun contextualDialogue(env: PhysicsEnvironment): String {
         val active = env.activeCardEffects.joinToString().lowercase()
         return when {
+            fearLevel > 0.55f -> "Hey! Watch where you're going! That was way too close."
+            fearLevel > 0.22f -> "Could you slow down? These streets are dangerous enough."
             env.isTimeFrozen -> "..."
             env.gravity.y > 0f -> "Whoa!! Gravity just flipped! Grab onto a streetlight!"
             "low gravity" in active || "zero gravity" in active -> "Every step feels like walking on the moon!"
