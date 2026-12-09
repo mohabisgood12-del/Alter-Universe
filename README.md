@@ -22,7 +22,7 @@ A separate experimental Godot client exists in `godot/`; it is not the source of
 
 ## Multiplayer backend
 
-The WebSocket server is in `backend/multiplayer-server/`. It authenticates players through Supabase, relays nearby player movement, broadcasts shared Reality Card changes, and records world alteration events when the world is mapped to a Supabase world record.
+The WebSocket server is in `backend/multiplayer-server/`. It authenticates players through Supabase, relays nearby player movement, broadcasts shared Reality Card changes, and records them in the `multiplayer_world_events` event log. Apply the SQL migrations in `backend/supabase/migrations/`, including `003_multiplayer_world_events.sql`, before enabling persistent shared-world events.
 
 Configure the multiplayer server with:
 - `SUPABASE_URL`
