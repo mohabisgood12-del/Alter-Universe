@@ -71,7 +71,8 @@ data class WorldCitizen(
     val isStaticNpc: Boolean = false,
     val baseDialogue: String,
     val routineClockSeconds: Float = 0f,
-    val routineOffsetSeconds: Float = (id.hashCode().ushr(1) % 38).toFloat()
+    val routineOffsetSeconds: Float = (id.hashCode().ushr(1) % 38).toFloat(),
+    val fearLevel: Float = 0f
 ) {
     fun contextualDialogue(env: PhysicsEnvironment): String {
         val active = env.activeCardEffects.joinToString().lowercase()
@@ -412,6 +413,8 @@ object CityTrafficSystem {
         citizens: List<WorldCitizen>,
         lights: List<TrafficLightNode>,
         env: PhysicsEnvironment,
+        playerPos: Vec3,
+        playerSpeed: Float,
         terrainHeightAt: (Float, Float) -> Float,
         dt: Float
     ): List<WorldCitizen> {
@@ -420,24 +423,39 @@ object CityTrafficSystem {
         val lowGrav = env.gravity.y > -4.5f
 
         return citizens.map { c ->
+            val dxFromThreat = c.position.x - playerPos.x
+            val dzFromThreat = c.position.z - playerPos.z
+            val threatDistance = kotlin.math.sqrt(dxFromThreat * dxFromThreat + dzFromThreat * dzFromThreat)
+            val threatStrength = if (playerSpeed > 6.5f && threatDistance < 16f) {
+                ((16f - threatDistance) / 16f).coerceIn(0f, 1f)
+            } else 0f
+            val fear = (c.fearLevel + threatStrength * 2.4f * simDt -
+                (if (threatStrength > 0f) 0.08f else 0.62f) * simDt).coerceIn(0f, 1f)
+            val panicking = fear > 0.22f && threatDistance < 25f
+
             var vx = c.velocity.x
             var vz = c.velocity.z
             var dir = c.walkDir
 
-            val routineClock = (c.routineClockSeconds + simDt + c.routineOffsetSeconds) % 38f
-            val isTakingRoutinePause = routineClock in 27f..29.5f
-            val walkSpeed = when (c.role) {
-                CitizenRole.COURIER -> 2.8f
-                CitizenRole.OFFICER -> 2.25f
-                CitizenRole.PEDESTRIAN -> 2.1f
-                CitizenRole.BUILDER -> 1.8f
-                CitizenRole.SCIENTIST -> 1.7f
-                CitizenRole.MAYOR -> 1.5f
-            }
-
-            if (!c.isStaticNpc && !lowGrav) {
-                // Citizens follow different walking speeds and periodically pause,
-                // creating staggered daily-routine rhythms instead of a synchronized crowd.
+            if (panicking && !lowGrav) {
+                // A fast-approaching vehicle makes nearby pedestrians flee instead of
+                // continuing their scripted sidewalk loop.
+                val awayX = if (threatDistance > 0.01f) dxFromThreat / threatDistance else 1f
+                val awayZ = if (threatDistance > 0.01f) dzFromThreat / threatDistance else 0f
+                vx = awayX * 3.7f
+                vz = awayZ * 3.7f
+            } else if (!c.isStaticNpc && !lowGrav) {
+                val routineClock = (c.routineClockSeconds + simDt + c.routineOffsetSeconds) % 38f
+                val isTakingRoutinePause = routineClock in 27f..29.5f
+                val walkSpeed = when (c.role) {
+                    CitizenRole.COURIER -> 2.8f
+                    CitizenRole.OFFICER -> 2.25f
+                    CitizenRole.PEDESTRIAN -> 2.1f
+                    CitizenRole.BUILDER -> 1.8f
+                    CitizenRole.SCIENTIST -> 1.7f
+                    CitizenRole.MAYOR -> 1.5f
+                }
+                // Pause at crosswalks when the pedestrian signal is red.
                 var canWalk = !isTakingRoutinePause
                 for (tl in lights) {
                     val nearCrosswalk = if (c.walkAxis == RoadAxis.NORTH_SOUTH) {
@@ -456,16 +474,17 @@ object CityTrafficSystem {
                 if (canWalk) {
                     if (c.walkAxis == RoadAxis.NORTH_SOUTH) vz = dir * walkSpeed else vx = dir * walkSpeed
                 } else {
-                    vx = 0f; vz = 0f
+                    vx = 0f
+                    vz = 0f
                 }
             } else {
-                vx *= 0.94f
-                vz *= 0.94f
+                vx *= 0.82f
+                vz *= 0.82f
             }
 
-            var nx = c.position.x + vx * simDt
-            var nz = c.position.z + vz * simDt
-            if (!c.isStaticNpc) {
+            var nx = (c.position.x + vx * simDt).coerceIn(-145f, 145f)
+            var nz = (c.position.z + vz * simDt).coerceIn(-145f, 145f)
+            if (!panicking && !c.isStaticNpc) {
                 if (c.walkAxis == RoadAxis.NORTH_SOUTH) {
                     if (nz > c.patrolMax) { nz = c.patrolMax; dir = -1f }
                     if (nz < c.patrolMin) { nz = c.patrolMin; dir = 1f }
@@ -488,7 +507,8 @@ object CityTrafficSystem {
                 position = Vec3(nx, ny, nz),
                 velocity = Vec3(vx, vy, vz),
                 walkDir = dir,
-                routineClockSeconds = (c.routineClockSeconds + simDt) % 3800f
+                routineClockSeconds = (c.routineClockSeconds + simDt) % 3800f,
+                fearLevel = fear
             )
         }
     }
