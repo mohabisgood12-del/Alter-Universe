@@ -6,14 +6,14 @@ A lightweight WebSocket room server for Alter Universe. It supports world-scoped
 
 ```sh
 npm install
-REALM_SERVER_TOKEN="replace-with-a-long-random-secret" npm start
+SUPABASE_JWT_SECRET="your-project-hs256-jwt-secret" npm start
 ```
 
 The WebSocket endpoint is `ws://localhost:8080`; health check is `http://localhost:8080/health`.
 
 ## Deploy
 
-Deploy this folder as a Node.js service on a host that supports persistent WebSocket connections. Set `PORT` (provided by most hosts) and `REALM_SERVER_TOKEN`. Configure the Android app's multiplayer WebSocket URL to the deployed `wss://` address and put the same token in the app's secure multiplayer token setting.
+Deploy this folder as a Node.js service on a host that supports persistent WebSocket connections. Set `PORT` (provided by most hosts) and `SUPABASE_JWT_SECRET` for a Supabase project that uses legacy HS256 JWT signing. The Android client sends its current Supabase access token. If your Supabase project uses asymmetric JWT signing (for example ES256), replace the local HS256 verifier with verification against your project JWKS before production use. Configure the Android app's multiplayer WebSocket URL to the deployed `wss://` address.
 
 ## Current scope
 
