@@ -86,13 +86,13 @@ data class WorldCitizen(
 
 object CityTrafficSystem {
 
-    val avenueCoords = listOf(-36f, 0f, 36f)
+    val avenueCoords = listOf(-108f, -72f, -36f, 0f, 36f, 72f, 108f)
     const val ROAD_HALF_WIDTH = 4.2f
-    const val ROAD_LIMIT = 76f
+    const val ROAD_LIMIT = 148f
     private const val CYCLE_TOTAL = 17.0f // 6.5 NS_G + 2.0 NS_Y + 6.5 EW_G + 2.0 EW_Y
 
     fun isInsideRoadGrid(x: Float, z: Float): Boolean {
-        if (abs(x) > 84f || abs(z) > 84f) return false
+        if (abs(x) > 160f || abs(z) > 160f) return false
         val onNs = avenueCoords.any { abs(x - it) <= ROAD_HALF_WIDTH + 3.2f }
         val onEw = avenueCoords.any { abs(z - it) <= ROAD_HALF_WIDTH + 3.2f }
         return onNs || onEw
@@ -117,19 +117,47 @@ object CityTrafficSystem {
         return list
     }
 
-    fun initialCityBuildings(): List<PhysicsBody> = listOf(
-        // Realistic Downtown City Blocks positioned neatly between avenues (-36, 0, 36)
-        PhysicsBody("bldg_tower_nw", "Aetheris Spire Tower", BodyShape.PILLAR, MaterialKind.TITANIUM, Vec3(-18f, 9f, -18f), size = Vec3(10f, 18f, 10f), isStatic = true, glowColorHex = 0xFF1E293B),
-        PhysicsBody("bldg_cafe_ne", "Crosswalk Cafe", BodyShape.CUBE, MaterialKind.TIMBER, Vec3(18f, 3.2f, -18f), size = Vec3(9f, 6.4f, 8f), isStatic = true, glowColorHex = 0xFF475569),
-        PhysicsBody("bldg_lab_sw", "alter Physics Lab", BodyShape.CUBE, MaterialKind.OBSIDIAN, Vec3(-18f, 5.0f, 18f), size = Vec3(11f, 10f, 9f), isStatic = true, glowColorHex = 0xFF334155),
-        PhysicsBody("bldg_plaza_se", "Metro Transit Hub", BodyShape.CUBE, MaterialKind.TITANIUM, Vec3(18f, 4.5f, 18f), size = Vec3(10f, 9f, 10f), isStatic = true, glowColorHex = 0xFF0F172A),
-        PhysicsBody("bldg_sky_nw2", "Cobalt Residences", BodyShape.PILLAR, MaterialKind.OBSIDIAN, Vec3(-52f, 8f, -18f), size = Vec3(9f, 16f, 9f), isStatic = true, glowColorHex = 0xFF1E293B),
-        PhysicsBody("bldg_mall_ne2", "Harbor Exchange", BodyShape.CUBE, MaterialKind.SOLAR_GOLD, Vec3(52f, 4.2f, -18f), size = Vec3(10f, 8.4f, 9f), isStatic = true, glowColorHex = 0xFF334155)
-    )
-
-    fun initialVehicles(): List<TrafficVehicle> = listOf(
-        TrafficVehicle("car_taxi_1", VehicleKind.CYBER_TAXI, RoadAxis.NORTH_SOUTH, laneCoord = 2.0f, direction = 1f, position = Vec3(2.0f, 0.7f, -44f), maxSpeed = 11f),
-        TrafficVehicle("car_sedan_1", VehicleKind.SEDAN, RoadAxis.NORTH_SOUTH, laneCoord = -2.0f, direction = -1f, position = Vec3(-2.0f, 0.7f, 42f), maxSpeed = 10.5f),
+    fun initialCityBuildings(): List<PhysicsBody> {
+        val centers = listOf(-90f, -54f, -18f, 18f, 54f, 90f)
+        val districts = listOf("Financial District", "Old Quarter", "Harbor Exchange", "Civic Center", "Neon Mile", "University Heights")
+        val blocks = buildList {
+            for ((row, z) in centers.withIndex()) for ((column, x) in centers.withIndex()) {
+                val hash = ((row * 37 + column * 19 + 11) * 7919) % 997
+                val height = 9f + (hash % 23) * 1.15f
+                val material = when ((row + column) % 5) {
+                    0 -> MaterialKind.TITANIUM
+                    1 -> MaterialKind.OBSIDIAN
+                    2 -> MaterialKind.ICE_GLASS
+                    3 -> MaterialKind.SOLAR_GOLD
+                    else -> MaterialKind.FERRO_METAL
+                }
+                add(PhysicsBody(
+                    id = "city_block_${row}_${column}",
+                    label = "${districts[(row + column) % districts.size]} Tower ${row * 6 + column + 1}",
+                    shape = if (hash % 4 == 0) BodyShape.PILLAR else BodyShape.CUBE,
+                    material = material,
+                    position = Vec3(x, height * 0.5f, z),
+                    size = Vec3(10f + (hash % 5), height, 10f + ((hash / 7) % 5)),
+                  fun initialVehicles(): List<TrafficVehicle> {
+        val result = mutableListOf<TrafficVehicle>()
+        val kinds = VehicleKind.entries
+        avenueCoords.forEachIndexed { index, avenue ->
+            val lane = if (index % 2 == 0) 2f else -2f
+            val otherLane = -lane
+            val a = kinds[index % kinds.size]
+            val b = kinds[(index + 2) % kinds.size]
+            result += TrafficVehicle("city_car_ns_$index", a, RoadAxis.NORTH_SOUTH, avenue + lane,
+                if (index % 2 == 0) 1f else -1f,
+                Vec3(avenue + lane, a.height * 0.5f, if (index % 2 == 0) -132f else 132f),
+                maxSpeed = 9.5f + (index % 4) * 1.1f)
+            result += TrafficVehicle("city_car_ew_$index", b, RoadAxis.EAST_WEST, avenue + otherLane,
+                if (index % 2 == 0) -1f else 1f,
+                Vec3(if (index % 2 == 0) 132f else -132f, b.height * 0.5f, avenue + otherLane),
+                maxSpeed = 8.5f + (index % 5))
+        }
+        return result
+    }
+ -2.0f, direction = -1f, position = Vec3(-2.0f, 0.7f, 42f), maxSpeed = 10.5f),
         TrafficVehicle("car_police_1", VehicleKind.POLICE_CRUISER, RoadAxis.EAST_WEST, laneCoord = 2.0f, direction = -1f, position = Vec3(32f, 0.7f, 2.0f), maxSpeed = 12.5f),
         TrafficVehicle("car_coupe_1", VehicleKind.SPORTS_COUPE, RoadAxis.EAST_WEST, laneCoord = -2.0f, direction = 1f, position = Vec3(-48f, 0.7f, -2.0f), maxSpeed = 13.5f),
         TrafficVehicle("car_truck_1", VehicleKind.CARGO_TRUCK, RoadAxis.NORTH_SOUTH, laneCoord = 38.0f, direction = 1f, position = Vec3(38.0f, 1.1f, -22f), maxSpeed = 8.5f),
@@ -137,13 +165,42 @@ object CityTrafficSystem {
         TrafficVehicle("car_taxi_2", VehicleKind.CYBER_TAXI, RoadAxis.NORTH_SOUTH, laneCoord = -34.0f, direction = -1f, position = Vec3(-34.0f, 0.7f, 28f), maxSpeed = 11.2f)
     )
 
-    fun initialCitizens(): List<WorldCitizen> = listOf(
-        WorldCitizen("npc_reyes", "Officer Reyes", CitizenRole.OFFICER, Vec3(-6.2f, 0.9f, -6.5f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = -6.2f, walkDir = 1f, isStaticNpc = true, baseDialogue = "Keep an eye on the traffic lights at Main & Nexus! Tap any car to drive it."),
-        WorldCitizen("npc_lin", "Dr. Lin", CitizenRole.SCIENTIST, Vec3(-12f, 0.9f, 12f), walkAxis = RoadAxis.EAST_WEST, sidewalkCoord = 12f, walkDir = 1f, isStaticNpc = true, baseDialogue = "Welcome to alter! Try activating Low Gravity or Time Freeze while cars cross the intersection."),
-        WorldCitizen("npc_vance", "Mayor Vance", CitizenRole.MAYOR, Vec3(12f, 0.9f, 12f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = 12f, walkDir = -1f, isStaticNpc = true, baseDialogue = "This city is shared by players and citizens alike. Expand blocks or leave notes for visitors!"),
-        WorldCitizen("npc_maya", "Courier Maya", CitizenRole.COURIER, Vec3(6.2f, 0.9f, -24f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = 6.2f, walkDir = 1f, baseDialogue = "Running deliveries across Aetheris Avenue—hope nobody flips gravity today!"),
-        WorldCitizen("npc_kai", "Citizen Kai", CitizenRole.PEDESTRIAN, Vec3(-6.2f, 0.9f, 19f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = -6.2f, walkDir = -1f, baseDialogue = "Just strolling past the Crosswalk Cafe."),
-        WorldCitizen("npc_mateo", "Builder Mateo", CitizenRole.BUILDER, Vec3(22f, 0.9f, -6.2f), walkAxis = RoadAxis.EAST_WEST, sidewalkCoord = -6.2f, walkDir = -1f, baseDialogue = "Checking road foundations near the eastern district."),
+    fun initialCitizens(): List<WorldCitizen> {
+        val named = listOf(
+            WorldCitizen("npc_reyes", "Officer Reyes", CitizenRole.OFFICER, Vec3(-6.2f, 0.9f, -6.5f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = -6.2f, walkDir = 1f, isStaticNpc = true, baseDialogue = "Keep an eye on the traffic lights at Main & Nexus. The city is much larger now."),
+            WorldCitizen("npc_lin", "Dr. Lin", CitizenRole.SCIENTIST, Vec3(-12f, 0.9f, 12f), walkAxis = RoadAxis.EAST_WEST, sidewalkCoord = 12f, walkDir = 1f, isStaticNpc = true, baseDialogue = "Welcome to Aether City. Explore the districts and find the harbor."),
+            WorldCitizen("npc_vance", "Mayor Vance", CitizenRole.MAYOR, Vec3(12f, 0.9f, 12f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = 12f, walkDir = -1f, isStaticNpc = true, baseDialogue = "Aether City is open to explorers. Keep the streets moving."),
+            WorldCitizen("npc_maya", "Courier Maya", CitizenRole.COURIER, Vec3(6.2f, 0.9f, -24f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = 6.2f, walkDir = 1f, baseDialogue = "Running deliveries across the city."),
+            WorldCitizen("npc_kai", "Citizen Kai", CitizenRole.PEDESTRIAN, Vec3(-6.2f, 0.9f, 19f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = -6.2f, walkDir = -1f, baseDialogue = "The downtown skyline keeps growing."),
+            WorldCitizen("npc_mateo", "Builder Mateo", CitizenRole.BUILDER, Vec3(22f, 0.9f, -6.2f), walkAxis = RoadAxis.EAST_WEST, sidewalkCoord = -6.2f, walkDir = -1f, baseDialogue = "New districts are opening beyond downtown."),
+            WorldCitizen("npc_aria", "Citizen Aria", CitizenRole.PEDESTRIAN, Vec3(-28f, 0.9f, 6.2f), walkAxis = RoadAxis.EAST_WEST, sidewalkCoord = 6.2f, walkDir = 1f, baseDialogue = "Waiting for the walk signal."),
+            WorldCitizen("npc_nia", "Student Nia", CitizenRole.PEDESTRIAN, Vec3(42.2f, 0.9f, -12f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = 42.2f, walkDir = 1f, baseDialogue = "The harbor is a long walk from here.")
+        )
+        val crowd = buildList {
+            for (i in 0 until 28) {
+                val avenue = avenueCoords[i % avenueCoords.size]
+                val axis = if (i % 2 == 0) RoadAxis.NORTH_SOUTH else RoadAxis.EAST_WEST
+                val sidewalk = avenue + if (i % 4 < 2) 6.2f else -6.2f
+                val travel = -118f + ((i * 43) % 236)
+                val pos = if (axis == RoadAxis.NORTH_SOUTH) Vec3(sidewalk, 0.9f, travel) else Vec3(travel, 0.9f, sidewalk)
+                val role = when (i % 7) {
+                    0 -> CitizenRole.COURIER
+                    1 -> CitizenRole.BUILDER
+                    2 -> CitizenRole.OFFICER
+                    else -> CitizenRole.PEDESTRIAN
+                }
+                add(WorldCitizen(
+                    id = "city_citizen_$i", name = "City Resident ${i + 1}", role = role,
+                    position = pos, walkAxis = axis, sidewalkCoord = sidewalk,
+                    walkDir = if (i % 3 == 0) -1f else 1f,
+                    patrolMin = -132f, patrolMax = 132f,
+                    baseDialogue = "Aether City has plenty of places to explore."
+                ))
+            }
+        }
+        return named + crowd
+    }
+tizen("npc_mateo", "Builder Mateo", CitizenRole.BUILDER, Vec3(22f, 0.9f, -6.2f), walkAxis = RoadAxis.EAST_WEST, sidewalkCoord = -6.2f, walkDir = -1f, baseDialogue = "Checking road foundations near the eastern district."),
         WorldCitizen("npc_aria", "Citizen Aria", CitizenRole.PEDESTRIAN, Vec3(-28f, 0.9f, 6.2f), walkAxis = RoadAxis.EAST_WEST, sidewalkCoord = 6.2f, walkDir = 1f, baseDialogue = "Waiting for the walk signal before crossing."),
         WorldCitizen("npc_nia", "Student Nia", CitizenRole.PEDESTRIAN, Vec3(42.2f, 0.9f, -12f), walkAxis = RoadAxis.NORTH_SOUTH, sidewalkCoord = 42.2f, walkDir = 1f, baseDialogue = "Studying real-time rigid-body physics in the plaza!")
     )
