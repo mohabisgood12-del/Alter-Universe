@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: alter-universe-realm
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SUPABASE_JWT_SECRET
+        sync: false
