@@ -719,10 +719,15 @@ class AlterViewModel @JvmOverloads constructor(
                         terrainHeightAt = terrainAt,
                         dt = dt
                     )
+                    val drivenVehicleForNpcResponse = nextVehicles.firstOrNull { it.isDrivenByPlayer }
+                    val playerSpeedForNpcResponse = drivenVehicleForNpcResponse?.speed
+                        ?: stepResult.player.velocity.length()
                     val nextCitizens = CityTrafficSystem.stepCitizens(
                         citizens = st.citizens,
                         lights = nextLights,
                         env = env,
+                        playerPos = stepResult.player.position,
+                        playerSpeed = playerSpeedForNpcResponse,
                         terrainHeightAt = terrainAt,
                         dt = dt
                     )
