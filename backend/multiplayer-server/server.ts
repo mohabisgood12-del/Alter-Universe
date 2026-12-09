@@ -109,7 +109,7 @@ wss.on('connection', (ws) => {
         const durationSeconds = Math.max(1, Math.min(86400, Number(mutation.durationSeconds) || 60));
         const state = { cardId, actorName: activePlayer.username, scope, expiresAt: kind === 'card_activate' ? now + durationSeconds * 1000 : 0 };
         if (supabase) {
-          const { error } = await supabase.from('world_events').insert({
+          const { error } = await supabase.from('multiplayer_world_events').insert({
             world_slug: activePlayer.worldId, actor_id: activePlayer.id,
             event_type: kind === 'card_activate' ? 'CARD_ACTIVATED' : 'CARD_DEACTIVATED',
             new_state: state
