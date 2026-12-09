@@ -1,0 +1,28 @@
+; Alter Universe - Godot 4 mobile game client
+config_version=5
+
+[application]
+config/name="Alter Universe"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/description="Original open-world city sandbox"
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/window_width_override=960
+window/size/window_height_override=540
+window/stretch/mode="canvas_items"
+window/handheld/orientation=1
+
+[rendering]
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+textures/default_filters/use_nearest_mipmap_filter=false
+textures/default_filters/anisotropic_filtering_level=2
+anti_aliasing/quality/msaa_3d=1
+scaling_3d/scale=0.8
+environment/defaults/default_clear_color=Color(0.43, 0.58, 0.68, 1)
+
+[physics]
+3d/default_gravity=9.8
