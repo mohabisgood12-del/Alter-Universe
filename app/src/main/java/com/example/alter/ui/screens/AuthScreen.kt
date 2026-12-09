@@ -36,6 +36,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -111,11 +112,7 @@ fun attemptAutoSignIn(
                 val result = Firebase.auth.signInWithCredential(
                     GoogleAuthProvider.getCredential(token, null)
                 ).await()
-                if (result.user != null) {
-                    onAuthSuccess()
-                } else {
-                    onAuthError("Google returned no authenticated account. Try again.")
-                }
+                if (result.user != null) onAuthSuccess() else onUnauthenticated()
             } else {
                 onUnauthenticated()
             }
@@ -151,8 +148,14 @@ fun onGoogleSignInClicked(
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onAuthSuccess()
+                val result = Firebase.auth.signInWithCredential(
+                    GoogleAuthProvider.getCredential(token, null)
+                ).await()
+                if (result.user != null) {
+                    onAuthSuccess()
+                } else {
+                    onAuthError("Google returned no authenticated account. Try again.")
+                }
             } else {
                 onAuthError("Unexpected credential returned from Google.")
             }
