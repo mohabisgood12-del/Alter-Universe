@@ -622,25 +622,54 @@ class AlterViewModel @JvmOverloads constructor(
 
     private fun startSimulationLoop() {
         simulationLoopJob?.cancel()
-        simulationLoopJob = viewModelScope.launch {
+        simulationLoopJob = viewModelScope.launch(Dispatchers.Default) {
             var elapsed = 0f
+            var cachedChunkCenter: ChunkCoord? = null
+            var cachedChunkSeed: Long? = null
+            var cachedChunkDeltas: List<TerrainDelta>? = null
+            var cachedChunkRadius = -1
+            var cachedChunks: Map<ChunkCoord, WorldChunk> = emptyMap()
+
             while (isActive) {
                 val st = _uiState.value
+                val isWorldActive = st.currentScreen == AppDestination.PLAY_WORLD ||
+                    st.currentScreen == AppDestination.BUILDING_EDITOR ||
+                    st.currentScreen == AppDestination.WHAT_IF_LAB
+
+                if (!isWorldActive) {
+                    delay(250L)
+                    continue
+                }
+
                 val dt = 0.033f
                 elapsed += dt
 
-                if (st.currentScreen == AppDestination.PLAY_WORLD ||
-                    st.currentScreen == AppDestination.BUILDING_EDITOR ||
-                    st.currentScreen == AppDestination.WHAT_IF_LAB
-                ) {
+                if (isWorldActive) {
                     val worldSeed = st.activeWorld.seed
                     val deltas = st.terrainDeltas
-                    val chunks = WorldGenerator.streamVisibleChunks(
-                        worldSeed = worldSeed,
-                        playerPos = st.player.position,
-                        deltas = deltas,
-                        radiusChunks = if (st.graphicsQuality == GraphicsQuality.LOW) 1 else 2
-                    )
+                    val chunkCenter = WorldGenerator.chunkCoordFor(st.player.position.x, st.player.position.z)
+                    val chunkRadius = if (st.graphicsQuality == GraphicsQuality.LOW) 1 else 2
+                    val chunks = if (
+                        chunkCenter != cachedChunkCenter ||
+                        worldSeed != cachedChunkSeed ||
+                        deltas != cachedChunkDeltas ||
+                        chunkRadius != cachedChunkRadius
+                    ) {
+                        WorldGenerator.streamVisibleChunks(
+                            worldSeed = worldSeed,
+                            playerPos = st.player.position,
+                            deltas = deltas,
+                            radiusChunks = chunkRadius
+                        ).also {
+                            cachedChunkCenter = chunkCenter
+                            cachedChunkSeed = worldSeed
+                            cachedChunkDeltas = deltas
+                            cachedChunkRadius = chunkRadius
+                            cachedChunks = it
+                        }
+                    } else {
+                        cachedChunks
+                    }
                     val env = CardEffectExecutor.compileEnvironment(
                         activeCards = st.activeCards,
                         baseGravityY = st.activeWorld.baseGravityY,
