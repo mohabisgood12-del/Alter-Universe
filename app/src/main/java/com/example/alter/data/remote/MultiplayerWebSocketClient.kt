@@ -32,6 +32,7 @@ class MultiplayerWebSocketClient(private val scope: CoroutineScope) {
     private var activeUrl: String = ""
     private var activeToken: String = ""
     private var activeWorldId: String = "prime_alpha"
+    private var activeUsername: String = "Player"
     private var reconnectAttempt = 0
     private var shouldReconnect = false
 
@@ -44,7 +45,7 @@ class MultiplayerWebSocketClient(private val scope: CoroutineScope) {
     private val _serverLog = MutableStateFlow("Offline local sandbox — connect a custom multiplayer server under Settings > Advanced.")
     val serverLog: StateFlow<String> = _serverLog.asStateFlow()
 
-    fun connect(wsUrl: String, authToken: String, worldId: String) {
+    fun connect(wsUrl: String, authToken: String, worldId: String, username: String = "Player") {
         if (wsUrl.isBlank() || (!wsUrl.startsWith("ws://") && !wsUrl.startsWith("wss://"))) {
             _connectionState.value = MultiplayerConnectionState.OFFLINE_LOCAL
             _serverLog.value = "Multiplayer server address not set — playing in local mode."
@@ -53,6 +54,7 @@ class MultiplayerWebSocketClient(private val scope: CoroutineScope) {
         activeUrl = wsUrl.trim()
         activeToken = authToken
         activeWorldId = worldId
+        activeUsername = username.take(24)
         shouldReconnect = true
         reconnectAttempt = 0
         openSocket()
@@ -71,6 +73,7 @@ class MultiplayerWebSocketClient(private val scope: CoroutineScope) {
                     .put("type", "auth")
                     .put("token", activeToken)
                     .put("worldId", activeWorldId)
+            .put("username", activeUsername)
                 webSocket.send(authJson.toString())
             }
 
