@@ -61,7 +61,7 @@ func _bind_key(action: String, keycode: Key) -> void:
 func _preload_models() -> void:
 	# Start all GLB reads on worker threads so Android's main thread stays responsive.
 	for relative_path in MODEL_PATHS:
-		var full_path := MODEL_ROOT + relative_path
+		var full_path: String = str(MODEL_ROOT) + str(relative_path)
 		if ResourceLoader.exists(full_path):
 			ResourceLoader.load_threaded_request(full_path)
 	for relative_path in MODEL_PATHS:
