@@ -432,6 +432,15 @@ class AlterViewModel @JvmOverloads constructor(
                 }
             }
         }
+
+        viewModelScope.launch {
+            wsClient.worldMutations.collect { mutation ->
+                when (mutation.kind) {
+                    "card_activate" -> applyRemoteRealityCard(mutation.cardId, mutation.actorName)
+                    "card_deactivate" -> removeRemoteRealityCard(mutation.cardId, mutation.actorName)
+                }
+            }
+        }
     }
 
     private fun startCloudSessionObservers(uid: String) {
@@ -1373,8 +1382,47 @@ class AlterViewModel @JvmOverloads constructor(
 
         if (st.activeWhatIfExperiment == null) {
             recordWorldEvent("CARD_ACTIVATED", "Activated ${card.name} (${card.category.displayName})")
-            wsClient.sendWorldMutation("card_activate", card.id)
+            wsClient.sendWorldMutation("card_activate", card.id, card.scope.name.lowercase(), card.durationSeconds)
         }
+    }
+
+    private fun applyRemoteRealityCard(cardId: String, actorName: String) {
+        val card = RealityCardCatalog.getById(cardId) ?: return
+        val st = _uiState.value
+        if (st.activeCards.any { it.id == cardId }) return
+        val check = CardCombinationEngine.checkCompatibility(card, st.activeCards)
+        if (!check.isCompatible) {
+            _uiState.value = st.copy(hudBannerMessage = "$actorName altered reality with ${card.name}, but it conflicts with your active laws.")
+            return
+        }
+        val filtered = st.activeCards.filterNot {
+            it.conflictGroup == card.conflictGroup && card.stacking.name == "REPLACE"
+        }
+        val nextCards = filtered + card
+        val output = CardEffectExecutor.applyImmediateCardAction(card, st.bodies, st.player.position, actorName)
+        val nextBodies = PhysicsEngine.enforceBodyCap(output.bodies, st.constraints, 160)
+        val environment = CardEffectExecutor.compileEnvironment(nextCards, st.activeWorld.baseGravityY, st.player.position)
+        _uiState.value = st.copy(
+            activeCards = nextCards,
+            bodies = nextBodies,
+            physicsEnv = environment,
+            hudBannerMessage = "REALITY ALTERED BY $actorName • ${card.name}"
+        )
+        sfx.playCardActivate(isSynergy = nextCards.size >= 2)
+        persistActiveStateAsync()
+    }
+
+    private fun removeRemoteRealityCard(cardId: String, actorName: String) {
+        val st = _uiState.value
+        if (st.activeCards.none { it.id == cardId }) return
+        val nextCards = st.activeCards.filterNot { it.id == cardId }
+        val environment = CardEffectExecutor.compileEnvironment(nextCards, st.activeWorld.baseGravityY, st.player.position)
+        _uiState.value = st.copy(
+            activeCards = nextCards,
+            physicsEnv = environment,
+            hudBannerMessage = "$actorName restored a world law."
+        )
+        persistActiveStateAsync()
     }
 
     fun deactivateRealityCard(cardId: String) {
