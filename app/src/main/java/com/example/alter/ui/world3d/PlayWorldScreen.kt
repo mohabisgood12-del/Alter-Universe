@@ -346,6 +346,9 @@ fun PlayWorldScreen(
                     Text(if (state.activeCityJob == null) "Start Job" else "Job Active")
                 }
                 Text("Cash ${state.cashBalance}", color = AlterAmber, style = MaterialTheme.typography.labelMedium)
+                if (state.wantedLevel > 0) {
+                    Text("WANTED ${"★".repeat(state.wantedLevel)}", color = AlterCrimson, style = MaterialTheme.typography.labelMedium)
+                }
                 nearestLight?.let { tl ->
                     val sigLabel = when (tl.phase) {
                         SignalPhase.NS_GREEN -> "NS GREEN"
