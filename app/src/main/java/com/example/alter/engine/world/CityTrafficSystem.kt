@@ -424,6 +424,41 @@ object CityTrafficSystem {
         }
     }
 
+    /**
+     * Uses relative motion over the last simulation tick so a fast car cannot
+     * trigger a crime merely because a pedestrian happens to be nearby.
+     */
+    fun didVehicleStrikeCitizen(
+        previousVehicle: TrafficVehicle?,
+        currentVehicle: TrafficVehicle?,
+        previousCitizens: List<WorldCitizen>,
+        currentCitizens: List<WorldCitizen>,
+        minimumImpactSpeed: Float = 6.5f
+    ): Boolean {
+        if (previousVehicle == null || currentVehicle == null) return false
+        if (currentVehicle.speed < minimumImpactSpeed) return false
+        val previousById = previousCitizens.associateBy { it.id }
+        val carStart = previousVehicle.position
+        val carEnd = currentVehicle.position
+        val moveX = carEnd.x - carStart.x
+        val moveZ = carEnd.z - carStart.z
+
+        return currentCitizens.any { citizenNow ->
+            val citizenBefore = previousById[citizenNow.id] ?: return@any false
+            val relativeStartX = carStart.x - citizenBefore.position.x
+            val relativeStartZ = carStart.z - citizenBefore.position.z
+            val relativeMoveX = moveX - (citizenNow.position.x - citizenBefore.position.x)
+            val relativeMoveZ = moveZ - (citizenNow.position.z - citizenBefore.position.z)
+            val relativeMoveLengthSq = relativeMoveX * relativeMoveX + relativeMoveZ * relativeMoveZ
+            val closestT = if (relativeMoveLengthSq > 0.0001f) {
+                (-(relativeStartX * relativeMoveX + relativeStartZ * relativeMoveZ) / relativeMoveLengthSq).coerceIn(0f, 1f)
+            } else 0f
+            val closestX = relativeStartX + relativeMoveX * closestT
+            val closestZ = relativeStartZ + relativeMoveZ * closestT
+            closestX * closestX + closestZ * closestZ < 2.25f
+        }
+    }
+
     fun stepCitizens(
         citizens: List<WorldCitizen>,
         lights: List<TrafficLightNode>,
