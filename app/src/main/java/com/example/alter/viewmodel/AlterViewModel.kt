@@ -1584,7 +1584,7 @@ class AlterViewModel @JvmOverloads constructor(
         if (st.backendConfig.multiplayerWsUrl.isNotBlank() && st.isSignedIn) {
             viewModelScope.launch {
                 val token = vault.getSessionToken()
-                wsClient.connect(_uiState.value.backendConfig.multiplayerWsUrl, token, world.id)
+                wsClient.connect(_uiState.value.backendConfig.multiplayerWsUrl, token, world.id, _uiState.value.username)
             }
         }
     }
@@ -1845,7 +1845,7 @@ class AlterViewModel @JvmOverloads constructor(
             )
             _uiState.value = _uiState.value.copy(backendConfig = cfg)
             if (cfg.multiplayerWsUrl.isNotBlank() && _uiState.value.isSignedIn) {
-                wsClient.connect(cfg.multiplayerWsUrl, vault.getSessionToken(), _uiState.value.activeWorld.id)
+                wsClient.connect(cfg.multiplayerWsUrl, vault.getSessionToken(), _uiState.value.activeWorld.id, _uiState.value.username)
             }
         }
     }
