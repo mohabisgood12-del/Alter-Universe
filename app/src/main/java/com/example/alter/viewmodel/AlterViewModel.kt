@@ -1384,6 +1384,10 @@ class AlterViewModel @JvmOverloads constructor(
         if (st.activeWhatIfExperiment == null) {
             recordWorldEvent("CARD_ACTIVATED", "Activated ${card.name} (${card.category.displayName})")
             wsClient.sendWorldMutation("card_activate", card.id, card.scope.name.lowercase(), card.durationSeconds)
+            viewModelScope.launch {
+                delay(card.durationSeconds.coerceAtLeast(1) * 1000L)
+                deactivateRealityCard(card.id)
+            }
         }
     }
 
@@ -1428,14 +1432,19 @@ class AlterViewModel @JvmOverloads constructor(
 
     fun deactivateRealityCard(cardId: String) {
         val st = _uiState.value
-        val removed = st.activeCards.firstOrNull { it.id == cardId }
+        val removed = st.activeCards.firstOrNull { it.id == cardId } ?: return
         val next = st.activeCards.filterNot { it.id == cardId }
         val env = CardEffectExecutor.compileEnvironment(next, st.activeWorld.baseGravityY, st.player.position)
         _uiState.value = st.copy(
             activeCards = next,
             physicsEnv = env,
-            hudBannerMessage = if (removed != null) "Deactivated ${removed.name}" else "Card deactivated"
+            hudBannerMessage = "Deactivated ${removed.name}"
         )
+        if (st.activeWhatIfExperiment == null) {
+            wsClient.sendWorldMutation("card_deactivate", cardId, removed.scope.name.lowercase(), 1)
+            recordWorldEvent("CARD_DEACTIVATED", "Deactivated ${removed.name}")
+        }
+        persistActiveStateAsync()
     }
 
     fun clearAllActiveCards() {
