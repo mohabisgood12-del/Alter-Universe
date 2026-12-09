@@ -1,22 +1,48 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# ALTER UNIVERSE
 
-# Run and deploy your AI Studio app
+Alter Universe is an Android-first shared-world sandbox built around one central mechanic: **players can alter the rules of reality and change how other people experience the same world.**
 
-This contains everything you need to run your app locally.
+This is not intended to be a conventional driving game. The city, vehicles, physics playgrounds, social systems, and creator tools are supporting systems for player-driven world alteration.
 
-View your app in AI Studio: https://ai.studio/apps/48daf6eb-b925-418a-96b7-7d692ad09418
+## Core systems
 
-## Run Locally
+- **750 Reality Cards** across 15 categories, with rarity, scope, duration, stacking rules, and compatibility checks.
+- **Reality manipulation** for gravity, time, matter, weather, energy, portals, corruption, ecosystems, and other world rules.
+- **Card combinations** that let players create and save compatible effect synergies.
+- **Shared-world events** that send Reality Card activations and deactivations to other connected players.
+- **Persistent event history** through Supabase `world_events`, with active effects reconstructed for players joining a world.
+- **What-If branches** for isolated experiments that do not alter the official shared world.
+- **Mobile 3D world** with touch-first controls, a living city, vehicles, pedestrians, and adjustable graphics quality.
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+## Android development
 
+The primary client is the native Android app in `app/`. It uses Kotlin, Jetpack Compose, and the Filament 3D renderer with a lower-tier Canvas fallback.
 
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
-7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.
+A separate experimental Godot client exists in `godot/`; it is not the source of the native Android Reality Card and shared-world systems.
+
+## Multiplayer backend
+
+The WebSocket server is in `backend/multiplayer-server/`. It authenticates players through Supabase, relays nearby player movement, broadcasts shared Reality Card changes, and records world alteration events when the world is mapped to a Supabase world record.
+
+Configure the multiplayer server with:
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `PORT` (optional; defaults to 8080)
+
+Never place the Supabase service-role key in the Android app.
+
+## Build
+
+Open the repository in Android Studio or run:
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+The GitHub Actions workflow `.github/workflows/android-build.yml` builds and uploads a debug APK on pushes to `main`.
+
+## Current implementation status
+
+The Reality Card catalog, local effect executor, card inventory, world simulation, and What-If workflow are present in the Android client. Shared Reality Card networking and event persistence are being integrated and must be verified with a live configured multiplayer backend and multiple Android clients before being treated as production-ready.
+
+The project is under active development; an APK build passing does not by itself verify live multiplayer behavior or device performance.
